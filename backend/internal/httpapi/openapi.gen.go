@@ -36,10 +36,15 @@ const (
 	ApiErrorCodeItemNotFound       ApiErrorCode = "item_not_found"
 	ApiErrorCodeLimitExceeded      ApiErrorCode = "limit_exceeded"
 	ApiErrorCodeListDeleted        ApiErrorCode = "list_deleted"
+	ApiErrorCodeListFull           ApiErrorCode = "list_full"
 	ApiErrorCodeListIdTaken        ApiErrorCode = "list_id_taken"
 	ApiErrorCodeListNotFound       ApiErrorCode = "list_not_found"
 	ApiErrorCodeNotListOwner       ApiErrorCode = "not_list_owner"
 	ApiErrorCodeRateLimited        ApiErrorCode = "rate_limited"
+	ApiErrorCodeShareLinkExpired   ApiErrorCode = "share_link_expired"
+	ApiErrorCodeShareLinkNotFound  ApiErrorCode = "share_link_not_found"
+	ApiErrorCodeShareLinkReplaced  ApiErrorCode = "share_link_replaced"
+	ApiErrorCodeShareLinkRevoked   ApiErrorCode = "share_link_revoked"
 	ApiErrorCodeUnauthenticated    ApiErrorCode = "unauthenticated"
 )
 
@@ -66,6 +71,8 @@ func (e ApiErrorCode) Valid() bool {
 		return true
 	case ApiErrorCodeListDeleted:
 		return true
+	case ApiErrorCodeListFull:
+		return true
 	case ApiErrorCodeListIdTaken:
 		return true
 	case ApiErrorCodeListNotFound:
@@ -73,6 +80,14 @@ func (e ApiErrorCode) Valid() bool {
 	case ApiErrorCodeNotListOwner:
 		return true
 	case ApiErrorCodeRateLimited:
+		return true
+	case ApiErrorCodeShareLinkExpired:
+		return true
+	case ApiErrorCodeShareLinkNotFound:
+		return true
+	case ApiErrorCodeShareLinkReplaced:
+		return true
+	case ApiErrorCodeShareLinkRevoked:
 		return true
 	case ApiErrorCodeUnauthenticated:
 		return true
@@ -299,7 +314,7 @@ type ApiError struct {
 	// Code Stable machine-readable reason.
 	Code ApiErrorCode `json:"code"`
 
-	// Limit Present when code is limit_exceeded: the configured maximum the User has reached.
+	// Limit Present when code is limit_exceeded or list_full: the configured maximum reached (Lists the User owns, or Members of the List).
 	Limit *int `json:"limit,omitempty"`
 
 	// Message Human-readable explanation, in English, for logs and debugging.
@@ -491,6 +506,41 @@ type PushResponse struct {
 // Role The signed-in User's Role on the List.
 type Role string
 
+// ShareLink defines model for ShareLink.
+type ShareLink struct {
+	CreatedAt time.Time `json:"createdAt"`
+
+	// ExpiresAt When it stops working, 7 days after it was made.
+	ExpiresAt time.Time `json:"expiresAt"`
+
+	// Url The link to share (https://cesta.tsantana.dev/join/<token>). Returned only when it is made.
+	Url string `json:"url"`
+}
+
+// ShareLinkPreview defines model for ShareLinkPreview.
+type ShareLinkPreview struct {
+	// AlreadyMember The signed-in User is already a Member, so joining just opens the List.
+	AlreadyMember bool               `json:"alreadyMember"`
+	ListId        openapi_types.UUID `json:"listId"`
+	ListName      string             `json:"listName"`
+	Owner         UserRef            `json:"owner"`
+}
+
+// ShareLinkState defines model for ShareLinkState.
+type ShareLinkState struct {
+	// Active Whether the List has a Share link that works now.
+	Active bool `json:"active"`
+
+	// ExpiresAt Present when active is true.
+	ExpiresAt *time.Time `json:"expiresAt,omitempty"`
+}
+
+// ShareLinkToken defines model for ShareLinkToken.
+type ShareLinkToken struct {
+	// Token The token from the link's path, after /join/.
+	Token string `json:"token"`
+}
+
 // Tombstone defines model for Tombstone.
 type Tombstone struct {
 	Id openapi_types.UUID `json:"id"`
@@ -567,6 +617,12 @@ type RenameListJSONRequestBody = ListRename
 // UpdateMeJSONRequestBody defines body for UpdateMe for application/json ContentType.
 type UpdateMeJSONRequestBody = UserUpdate
 
+// JoinShareLinkJSONRequestBody defines body for JoinShareLink for application/json ContentType.
+type JoinShareLinkJSONRequestBody = ShareLinkToken
+
+// LookupShareLinkJSONRequestBody defines body for LookupShareLink for application/json ContentType.
+type LookupShareLinkJSONRequestBody = ShareLinkToken
+
 // PushMutationsJSONRequestBody defines body for PushMutations for application/json ContentType.
 type PushMutationsJSONRequestBody = PushRequest
 
@@ -590,12 +646,27 @@ type ServerInterface interface {
 	// RestoreList Restore a deleted List (Owner only, within 30 days)
 	// (POST /api/lists/{listId}/restore)
 	RestoreList(w http.ResponseWriter, r *http.Request, listId ListId)
+	// RevokeShareLink Turn off the List's Share link (Owner only)
+	// (DELETE /api/lists/{listId}/share-link)
+	RevokeShareLink(w http.ResponseWriter, r *http.Request, listId ListId)
+	// GetShareLink Whether the List has an active Share link, and until when (Owner only)
+	// (GET /api/lists/{listId}/share-link)
+	GetShareLink(w http.ResponseWriter, r *http.Request, listId ListId)
+	// CreateShareLink Make a new Share link for the List (Owner only)
+	// (POST /api/lists/{listId}/share-link)
+	CreateShareLink(w http.ResponseWriter, r *http.Request, listId ListId)
 	// GetMe The signed-in User
 	// (GET /api/me)
 	GetMe(w http.ResponseWriter, r *http.Request)
 	// UpdateMe Set the signed-in User's display name
 	// (PATCH /api/me)
 	UpdateMe(w http.ResponseWriter, r *http.Request)
+	// JoinShareLink Join the List a Share link is for, as an Editor
+	// (POST /api/share-links/join)
+	JoinShareLink(w http.ResponseWriter, r *http.Request)
+	// LookupShareLink The List a Share link's token is for, for its landing screen
+	// (POST /api/share-links/lookup)
+	LookupShareLink(w http.ResponseWriter, r *http.Request)
 	// PullChanges Changes since a cursor, for Lists the signed-in User is a Member of
 	// (GET /api/sync/pull)
 	PullChanges(w http.ResponseWriter, r *http.Request, params PullChangesParams)
@@ -736,6 +807,84 @@ func (siw *ServerInterfaceWrapper) RestoreList(w http.ResponseWriter, r *http.Re
 	handler.ServeHTTP(w, r)
 }
 
+// RevokeShareLink operation middleware
+func (siw *ServerInterfaceWrapper) RevokeShareLink(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "listId" -------------
+	var listId ListId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "listId", r.PathValue("listId"), &listId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "listId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RevokeShareLink(w, r, listId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetShareLink operation middleware
+func (siw *ServerInterfaceWrapper) GetShareLink(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "listId" -------------
+	var listId ListId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "listId", r.PathValue("listId"), &listId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "listId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetShareLink(w, r, listId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateShareLink operation middleware
+func (siw *ServerInterfaceWrapper) CreateShareLink(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "listId" -------------
+	var listId ListId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "listId", r.PathValue("listId"), &listId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "listId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateShareLink(w, r, listId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetMe operation middleware
 func (siw *ServerInterfaceWrapper) GetMe(w http.ResponseWriter, r *http.Request) {
 
@@ -755,6 +904,34 @@ func (siw *ServerInterfaceWrapper) UpdateMe(w http.ResponseWriter, r *http.Reque
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.UpdateMe(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// JoinShareLink operation middleware
+func (siw *ServerInterfaceWrapper) JoinShareLink(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.JoinShareLink(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// LookupShareLink operation middleware
+func (siw *ServerInterfaceWrapper) LookupShareLink(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.LookupShareLink(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -966,6 +1143,11 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/lists/{listId}", wrapper.DeleteList)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/api/lists/{listId}", wrapper.RenameList)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/lists/{listId}/restore", wrapper.RestoreList)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/lists/{listId}/share-link", wrapper.RevokeShareLink)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/lists/{listId}/share-link", wrapper.GetShareLink)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/lists/{listId}/share-link", wrapper.CreateShareLink)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/share-links/lookup", wrapper.LookupShareLink)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/share-links/join", wrapper.JoinShareLink)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/deleted-lists", wrapper.ListDeletedLists)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/sync/push", wrapper.PushMutations)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/sync/pull", wrapper.PullChanges)
@@ -1541,6 +1723,351 @@ func (response RestoreList429JSONResponse) VisitRestoreListResponse(w http.Respo
 	return err
 }
 
+type RevokeShareLinkRequestObject struct {
+	ListId ListId `json:"listId"`
+}
+
+type RevokeShareLinkResponseObject interface {
+	VisitRevokeShareLinkResponse(w http.ResponseWriter) error
+}
+
+type RevokeShareLink200JSONResponse ShareLinkState
+
+func (response RevokeShareLink200JSONResponse) VisitRevokeShareLinkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RevokeShareLink400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response RevokeShareLink400JSONResponse) VisitRevokeShareLinkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RevokeShareLink401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response RevokeShareLink401JSONResponse) VisitRevokeShareLinkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthenticatedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RevokeShareLink403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response RevokeShareLink403JSONResponse) VisitRevokeShareLinkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RevokeShareLink404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response RevokeShareLink404JSONResponse) VisitRevokeShareLinkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RevokeShareLink409JSONResponse struct{ ConflictJSONResponse }
+
+func (response RevokeShareLink409JSONResponse) VisitRevokeShareLinkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ConflictJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RevokeShareLink429JSONResponse struct{ RateLimitedJSONResponse }
+
+func (response RevokeShareLink429JSONResponse) VisitRevokeShareLinkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.RetryAfter != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", *response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Retry-After: %w", err)
+			}
+			w.Header().Set("Retry-After", v)
+		}
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetShareLinkRequestObject struct {
+	ListId ListId `json:"listId"`
+}
+
+type GetShareLinkResponseObject interface {
+	VisitGetShareLinkResponse(w http.ResponseWriter) error
+}
+
+type GetShareLink200JSONResponse ShareLinkState
+
+func (response GetShareLink200JSONResponse) VisitGetShareLinkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetShareLink400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response GetShareLink400JSONResponse) VisitGetShareLinkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetShareLink401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response GetShareLink401JSONResponse) VisitGetShareLinkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthenticatedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetShareLink403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response GetShareLink403JSONResponse) VisitGetShareLinkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetShareLink404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response GetShareLink404JSONResponse) VisitGetShareLinkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetShareLink409JSONResponse struct{ ConflictJSONResponse }
+
+func (response GetShareLink409JSONResponse) VisitGetShareLinkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ConflictJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetShareLink429JSONResponse struct{ RateLimitedJSONResponse }
+
+func (response GetShareLink429JSONResponse) VisitGetShareLinkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.RetryAfter != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", *response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Retry-After: %w", err)
+			}
+			w.Header().Set("Retry-After", v)
+		}
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateShareLinkRequestObject struct {
+	ListId ListId `json:"listId"`
+}
+
+type CreateShareLinkResponseObject interface {
+	VisitCreateShareLinkResponse(w http.ResponseWriter) error
+}
+
+type CreateShareLink201JSONResponse ShareLink
+
+func (response CreateShareLink201JSONResponse) VisitCreateShareLinkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateShareLink400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response CreateShareLink400JSONResponse) VisitCreateShareLinkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateShareLink401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response CreateShareLink401JSONResponse) VisitCreateShareLinkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthenticatedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateShareLink403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response CreateShareLink403JSONResponse) VisitCreateShareLinkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateShareLink404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response CreateShareLink404JSONResponse) VisitCreateShareLinkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateShareLink409JSONResponse struct{ ConflictJSONResponse }
+
+func (response CreateShareLink409JSONResponse) VisitCreateShareLinkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ConflictJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateShareLink429JSONResponse struct{ RateLimitedJSONResponse }
+
+func (response CreateShareLink429JSONResponse) VisitCreateShareLinkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.RetryAfter != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", *response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Retry-After: %w", err)
+			}
+			w.Header().Set("Retry-After", v)
+		}
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetMeRequestObject struct {
 }
 
@@ -1652,6 +2179,208 @@ func (response UpdateMe401JSONResponse) VisitUpdateMeResponse(w http.ResponseWri
 type UpdateMe429JSONResponse struct{ RateLimitedJSONResponse }
 
 func (response UpdateMe429JSONResponse) VisitUpdateMeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.RetryAfter != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", *response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Retry-After: %w", err)
+			}
+			w.Header().Set("Retry-After", v)
+		}
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type JoinShareLinkRequestObject struct {
+	Body *JoinShareLinkJSONRequestBody
+}
+
+type JoinShareLinkResponseObject interface {
+	VisitJoinShareLinkResponse(w http.ResponseWriter) error
+}
+
+type JoinShareLink200JSONResponse ListSummary
+
+func (response JoinShareLink200JSONResponse) VisitJoinShareLinkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type JoinShareLink400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response JoinShareLink400JSONResponse) VisitJoinShareLinkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type JoinShareLink401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response JoinShareLink401JSONResponse) VisitJoinShareLinkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthenticatedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type JoinShareLink404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response JoinShareLink404JSONResponse) VisitJoinShareLinkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type JoinShareLink409JSONResponse struct{ ConflictJSONResponse }
+
+func (response JoinShareLink409JSONResponse) VisitJoinShareLinkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ConflictJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type JoinShareLink429JSONResponse struct{ RateLimitedJSONResponse }
+
+func (response JoinShareLink429JSONResponse) VisitJoinShareLinkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.RetryAfter != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", *response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Retry-After: %w", err)
+			}
+			w.Header().Set("Retry-After", v)
+		}
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type LookupShareLinkRequestObject struct {
+	Body *LookupShareLinkJSONRequestBody
+}
+
+type LookupShareLinkResponseObject interface {
+	VisitLookupShareLinkResponse(w http.ResponseWriter) error
+}
+
+type LookupShareLink200JSONResponse ShareLinkPreview
+
+func (response LookupShareLink200JSONResponse) VisitLookupShareLinkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type LookupShareLink400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response LookupShareLink400JSONResponse) VisitLookupShareLinkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type LookupShareLink401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response LookupShareLink401JSONResponse) VisitLookupShareLinkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthenticatedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type LookupShareLink404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response LookupShareLink404JSONResponse) VisitLookupShareLinkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type LookupShareLink409JSONResponse struct{ ConflictJSONResponse }
+
+func (response LookupShareLink409JSONResponse) VisitLookupShareLinkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ConflictJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type LookupShareLink429JSONResponse struct{ RateLimitedJSONResponse }
+
+func (response LookupShareLink429JSONResponse) VisitLookupShareLinkResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
@@ -1896,12 +2625,27 @@ type StrictServerInterface interface {
 	// RestoreList Restore a deleted List (Owner only, within 30 days)
 	// (POST /api/lists/{listId}/restore)
 	RestoreList(ctx context.Context, request RestoreListRequestObject) (RestoreListResponseObject, error)
+	// RevokeShareLink Turn off the List's Share link (Owner only)
+	// (DELETE /api/lists/{listId}/share-link)
+	RevokeShareLink(ctx context.Context, request RevokeShareLinkRequestObject) (RevokeShareLinkResponseObject, error)
+	// GetShareLink Whether the List has an active Share link, and until when (Owner only)
+	// (GET /api/lists/{listId}/share-link)
+	GetShareLink(ctx context.Context, request GetShareLinkRequestObject) (GetShareLinkResponseObject, error)
+	// CreateShareLink Make a new Share link for the List (Owner only)
+	// (POST /api/lists/{listId}/share-link)
+	CreateShareLink(ctx context.Context, request CreateShareLinkRequestObject) (CreateShareLinkResponseObject, error)
 	// GetMe The signed-in User
 	// (GET /api/me)
 	GetMe(ctx context.Context, request GetMeRequestObject) (GetMeResponseObject, error)
 	// UpdateMe Set the signed-in User's display name
 	// (PATCH /api/me)
 	UpdateMe(ctx context.Context, request UpdateMeRequestObject) (UpdateMeResponseObject, error)
+	// JoinShareLink Join the List a Share link is for, as an Editor
+	// (POST /api/share-links/join)
+	JoinShareLink(ctx context.Context, request JoinShareLinkRequestObject) (JoinShareLinkResponseObject, error)
+	// LookupShareLink The List a Share link's token is for, for its landing screen
+	// (POST /api/share-links/lookup)
+	LookupShareLink(ctx context.Context, request LookupShareLinkRequestObject) (LookupShareLinkResponseObject, error)
 	// PullChanges Changes since a cursor, for Lists the signed-in User is a Member of
 	// (GET /api/sync/pull)
 	PullChanges(ctx context.Context, request PullChangesRequestObject) (PullChangesResponseObject, error)
@@ -2119,6 +2863,84 @@ func (sh *strictHandler) RestoreList(w http.ResponseWriter, r *http.Request, lis
 	}
 }
 
+// RevokeShareLink operation middleware
+func (sh *strictHandler) RevokeShareLink(w http.ResponseWriter, r *http.Request, listId ListId) {
+	var request RevokeShareLinkRequestObject
+
+	request.ListId = listId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.RevokeShareLink(ctx, request.(RevokeShareLinkRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RevokeShareLink")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RevokeShareLinkResponseObject); ok {
+		if err := validResponse.VisitRevokeShareLinkResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetShareLink operation middleware
+func (sh *strictHandler) GetShareLink(w http.ResponseWriter, r *http.Request, listId ListId) {
+	var request GetShareLinkRequestObject
+
+	request.ListId = listId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetShareLink(ctx, request.(GetShareLinkRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetShareLink")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetShareLinkResponseObject); ok {
+		if err := validResponse.VisitGetShareLinkResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateShareLink operation middleware
+func (sh *strictHandler) CreateShareLink(w http.ResponseWriter, r *http.Request, listId ListId) {
+	var request CreateShareLinkRequestObject
+
+	request.ListId = listId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CreateShareLink(ctx, request.(CreateShareLinkRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateShareLink")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateShareLinkResponseObject); ok {
+		if err := validResponse.VisitCreateShareLinkResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // GetMe operation middleware
 func (sh *strictHandler) GetMe(w http.ResponseWriter, r *http.Request) {
 	var request GetMeRequestObject
@@ -2167,6 +2989,68 @@ func (sh *strictHandler) UpdateMe(w http.ResponseWriter, r *http.Request) {
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(UpdateMeResponseObject); ok {
 		if err := validResponse.VisitUpdateMeResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// JoinShareLink operation middleware
+func (sh *strictHandler) JoinShareLink(w http.ResponseWriter, r *http.Request) {
+	var request JoinShareLinkRequestObject
+
+	var body JoinShareLinkJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.JoinShareLink(ctx, request.(JoinShareLinkRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "JoinShareLink")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(JoinShareLinkResponseObject); ok {
+		if err := validResponse.VisitJoinShareLinkResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// LookupShareLink operation middleware
+func (sh *strictHandler) LookupShareLink(w http.ResponseWriter, r *http.Request) {
+	var request LookupShareLinkRequestObject
+
+	var body LookupShareLinkJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.LookupShareLink(ctx, request.(LookupShareLinkRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "LookupShareLink")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(LookupShareLinkResponseObject); ok {
+		if err := validResponse.VisitLookupShareLinkResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -2260,75 +3144,91 @@ func (sh *strictHandler) GetHealth(w http.ResponseWriter, r *http.Request) {
 // const string: with thousands of chunks the chained `+` fold is several
 // times slower for the Go compiler than parsing a slice literal.
 var swaggerSpec = []string{
-	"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",
+	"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",
+	"Hx2VOhNloa07/nH+4zy5+nj1fwMA",
 }
 
 // decodeSpec returns the embedded OpenAPI spec as raw JSON bytes,

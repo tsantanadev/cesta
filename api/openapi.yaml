@@ -205,6 +205,152 @@ paths:
           $ref: "#/components/responses/Conflict"
         "429":
           $ref: "#/components/responses/RateLimited"
+  /api/lists/{listId}/share-link:
+    parameters:
+      - $ref: "#/components/parameters/ListId"
+    get:
+      operationId: getShareLink
+      summary: Whether the List has an active Share link, and until when (Owner only)
+      description: >-
+        Only the hash of a Share link's token is stored, so its URL can't be returned
+        again: the app that made it keeps it. This says whether one is active, so Share
+        list can show it, or offer to make one.
+      responses:
+        "200":
+          description: The List's Share link state
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ShareLinkState"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+    post:
+      operationId: createShareLink
+      summary: Make a new Share link for the List (Owner only)
+      description: >-
+        Returns its URL (https://cesta.tsantana.dev/join/<token>), the only time it is
+        returned. The link expires 7 days after it is made. A List has at most one active
+        Share link: making one turns the previous one off (it is then rejected with
+        share_link_replaced).
+      responses:
+        "201":
+          description: The new Share link
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ShareLink"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+    delete:
+      operationId: revokeShareLink
+      summary: Turn off the List's Share link (Owner only)
+      description: >-
+        The link is then rejected with share_link_revoked. Turning off a List with no
+        active link changes nothing.
+      responses:
+        "200":
+          description: The List's Share link state, now inactive
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ShareLinkState"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  /api/share-links/lookup:
+    post:
+      operationId: lookupShareLink
+      summary: The List a Share link's token is for, for its landing screen
+      description: >-
+        The token goes in the body so it stays out of URLs and logs. Changes nothing. For
+        a User already a Member of the List it succeeds whatever the link's state, with
+        alreadyMember true. Otherwise an unknown token, or one whose List is gone, is
+        share_link_not_found; one turned off, replaced or expired is rejected with
+        share_link_revoked, share_link_replaced or share_link_expired; one whose List is
+        deleted with list_deleted.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ShareLinkToken"
+      responses:
+        "200":
+          description: The List the link is for
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ShareLinkPreview"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  /api/share-links/join:
+    post:
+      operationId: joinShareLink
+      summary: Join the List a Share link is for, as an Editor
+      description: >-
+        Rejected as in lookupShareLink. A User already a Member just gets the List,
+        and nothing changes. A List has at most 20 Members; joining a full List is
+        rejected with list_full.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ShareLinkToken"
+      responses:
+        "200":
+          description: The List the User is a Member of
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListSummary"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/deleted-lists:
     get:
       operationId: listDeletedLists
@@ -343,7 +489,9 @@ components:
           schema:
             $ref: "#/components/schemas/ApiError"
     NotFound:
-      description: No such List, or the signed-in User is not a Member of it
+      description: >-
+        No such List, or the signed-in User is not a Member of it; or no such Share
+        link (see code)
       content:
         application/json:
           schema:
@@ -377,6 +525,11 @@ components:
             - item_not_found
             - item_deleted
             - item_not_checked
+            - share_link_not_found
+            - share_link_revoked
+            - share_link_replaced
+            - share_link_expired
+            - list_full
             - internal
         message:
           type: string
@@ -384,7 +537,9 @@ components:
         limit:
           type: integer
           minimum: 1
-          description: "Present when code is limit_exceeded: the configured maximum the User has reached."
+          description: >-
+            Present when code is limit_exceeded or list_full: the configured maximum
+            reached (Lists the User owns, or Members of the List).
     User:
       type: object
       required: [id, email, displayName, displayNameConfirmed]
@@ -508,6 +663,54 @@ components:
           format: uuid
         displayName:
           type: string
+    ShareLink:
+      type: object
+      required: [url, createdAt, expiresAt]
+      properties:
+        url:
+          type: string
+          description: The link to share (https://cesta.tsantana.dev/join/<token>). Returned only when it is made.
+        createdAt:
+          type: string
+          format: date-time
+        expiresAt:
+          type: string
+          format: date-time
+          description: When it stops working, 7 days after it was made.
+    ShareLinkState:
+      type: object
+      required: [active]
+      properties:
+        active:
+          type: boolean
+          description: Whether the List has a Share link that works now.
+        expiresAt:
+          type: string
+          format: date-time
+          description: Present when active is true.
+    ShareLinkToken:
+      type: object
+      required: [token]
+      properties:
+        token:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: The token from the link's path, after /join/.
+    ShareLinkPreview:
+      type: object
+      required: [listId, listName, owner, alreadyMember]
+      properties:
+        listId:
+          type: string
+          format: uuid
+        listName:
+          type: string
+        owner:
+          $ref: "#/components/schemas/UserRef"
+        alreadyMember:
+          type: boolean
+          description: The signed-in User is already a Member, so joining just opens the List.
     ItemFields:
       type: object
       description: >-

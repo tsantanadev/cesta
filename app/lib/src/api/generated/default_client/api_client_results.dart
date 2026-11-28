@@ -8,6 +8,9 @@ import 'models/list_summaries.dart' as models show ListSummaries;
 import 'models/list_summary.dart' as models show ListSummary;
 import 'models/pull_response.dart' as models show PullResponse;
 import 'models/push_response.dart' as models show PushResponse;
+import 'models/share_link.dart' as models show ShareLink;
+import 'models/share_link_preview.dart' as models show ShareLinkPreview;
+import 'models/share_link_state.dart' as models show ShareLinkState;
 import 'models/user.dart' as models show User;
 
 sealed class GetHealthResult {}
@@ -256,6 +259,214 @@ final class RestoreList409 implements RestoreListResult {
 
 final class RestoreList429 implements RestoreListResult {
   const RestoreList429(this.value);
+
+  final models.ApiError value;
+}
+
+sealed class GetShareLinkResult {}
+
+final class GetShareLink200 implements GetShareLinkResult {
+  const GetShareLink200(this.value);
+
+  final models.ShareLinkState value;
+}
+
+final class GetShareLink400 implements GetShareLinkResult {
+  const GetShareLink400(this.value);
+
+  final models.ApiError value;
+}
+
+final class GetShareLink401 implements GetShareLinkResult {
+  const GetShareLink401(this.value);
+
+  final models.ApiError value;
+}
+
+final class GetShareLink403 implements GetShareLinkResult {
+  const GetShareLink403(this.value);
+
+  final models.ApiError value;
+}
+
+final class GetShareLink404 implements GetShareLinkResult {
+  const GetShareLink404(this.value);
+
+  final models.ApiError value;
+}
+
+final class GetShareLink409 implements GetShareLinkResult {
+  const GetShareLink409(this.value);
+
+  final models.ApiError value;
+}
+
+final class GetShareLink429 implements GetShareLinkResult {
+  const GetShareLink429(this.value);
+
+  final models.ApiError value;
+}
+
+sealed class CreateShareLinkResult {}
+
+final class CreateShareLink201 implements CreateShareLinkResult {
+  const CreateShareLink201(this.value);
+
+  final models.ShareLink value;
+}
+
+final class CreateShareLink400 implements CreateShareLinkResult {
+  const CreateShareLink400(this.value);
+
+  final models.ApiError value;
+}
+
+final class CreateShareLink401 implements CreateShareLinkResult {
+  const CreateShareLink401(this.value);
+
+  final models.ApiError value;
+}
+
+final class CreateShareLink403 implements CreateShareLinkResult {
+  const CreateShareLink403(this.value);
+
+  final models.ApiError value;
+}
+
+final class CreateShareLink404 implements CreateShareLinkResult {
+  const CreateShareLink404(this.value);
+
+  final models.ApiError value;
+}
+
+final class CreateShareLink409 implements CreateShareLinkResult {
+  const CreateShareLink409(this.value);
+
+  final models.ApiError value;
+}
+
+final class CreateShareLink429 implements CreateShareLinkResult {
+  const CreateShareLink429(this.value);
+
+  final models.ApiError value;
+}
+
+sealed class RevokeShareLinkResult {}
+
+final class RevokeShareLink200 implements RevokeShareLinkResult {
+  const RevokeShareLink200(this.value);
+
+  final models.ShareLinkState value;
+}
+
+final class RevokeShareLink400 implements RevokeShareLinkResult {
+  const RevokeShareLink400(this.value);
+
+  final models.ApiError value;
+}
+
+final class RevokeShareLink401 implements RevokeShareLinkResult {
+  const RevokeShareLink401(this.value);
+
+  final models.ApiError value;
+}
+
+final class RevokeShareLink403 implements RevokeShareLinkResult {
+  const RevokeShareLink403(this.value);
+
+  final models.ApiError value;
+}
+
+final class RevokeShareLink404 implements RevokeShareLinkResult {
+  const RevokeShareLink404(this.value);
+
+  final models.ApiError value;
+}
+
+final class RevokeShareLink409 implements RevokeShareLinkResult {
+  const RevokeShareLink409(this.value);
+
+  final models.ApiError value;
+}
+
+final class RevokeShareLink429 implements RevokeShareLinkResult {
+  const RevokeShareLink429(this.value);
+
+  final models.ApiError value;
+}
+
+sealed class LookupShareLinkResult {}
+
+final class LookupShareLink200 implements LookupShareLinkResult {
+  const LookupShareLink200(this.value);
+
+  final models.ShareLinkPreview value;
+}
+
+final class LookupShareLink400 implements LookupShareLinkResult {
+  const LookupShareLink400(this.value);
+
+  final models.ApiError value;
+}
+
+final class LookupShareLink401 implements LookupShareLinkResult {
+  const LookupShareLink401(this.value);
+
+  final models.ApiError value;
+}
+
+final class LookupShareLink404 implements LookupShareLinkResult {
+  const LookupShareLink404(this.value);
+
+  final models.ApiError value;
+}
+
+final class LookupShareLink409 implements LookupShareLinkResult {
+  const LookupShareLink409(this.value);
+
+  final models.ApiError value;
+}
+
+final class LookupShareLink429 implements LookupShareLinkResult {
+  const LookupShareLink429(this.value);
+
+  final models.ApiError value;
+}
+
+sealed class JoinShareLinkResult {}
+
+final class JoinShareLink200 implements JoinShareLinkResult {
+  const JoinShareLink200(this.value);
+
+  final models.ListSummary value;
+}
+
+final class JoinShareLink400 implements JoinShareLinkResult {
+  const JoinShareLink400(this.value);
+
+  final models.ApiError value;
+}
+
+final class JoinShareLink401 implements JoinShareLinkResult {
+  const JoinShareLink401(this.value);
+
+  final models.ApiError value;
+}
+
+final class JoinShareLink404 implements JoinShareLinkResult {
+  const JoinShareLink404(this.value);
+
+  final models.ApiError value;
+}
+
+final class JoinShareLink409 implements JoinShareLinkResult {
+  const JoinShareLink409(this.value);
+
+  final models.ApiError value;
+}
+
+final class JoinShareLink429 implements JoinShareLinkResult {
+  const JoinShareLink429(this.value);
 
   final models.ApiError value;
 }

@@ -21,6 +21,7 @@ import (
 	"github.com/tsantanadev/cesta/backend/internal/platform/clock"
 	"github.com/tsantanadev/cesta/backend/internal/platform/hosting"
 	"github.com/tsantanadev/cesta/backend/internal/platform/ratelimit"
+	"github.com/tsantanadev/cesta/backend/internal/sharing"
 	cestasync "github.com/tsantanadev/cesta/backend/internal/sync"
 )
 
@@ -95,6 +96,7 @@ func New(d Deps) http.Handler {
 		Logger:           d.Logger,
 		Identity:         users,
 		Lists:            ls,
+		Sharing:          sharing.NewService(d.DB, c, ls, members, users),
 		Sync:             cestasync.NewService(d.DB, c, ls, members, users),
 		PerIP:            ratelimit.New(limits.PerIP, c),
 		TrustedProxyHops: d.TrustedProxyHops,
