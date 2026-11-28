@@ -484,7 +484,7 @@ class ApiClient {
 
   /// Make a new Share link for the List (Owner only)
   ///
-  /// Returns its URL (https://cesta.tsantana.dev/join/<token>), the only time it is returned. The link expires 7 days after it is made. A List has at most one active Share link: making one turns the previous one off (it is then rejected with share_link_replaced).
+  /// Returns its URL (https://<the environment's domain>/join/<token>, e.g. https://cesta.tsantana.dev/join/<token> in prod), the only time it is returned. The link expires 7 days after it is made. A List has at most one active Share link: making one turns the previous one off (it is then rejected with share_link_replaced).
   Future<CreateShareLinkResult> createShareLink({
     Map<String, Object?> extra = const {
       "openapi.servers": [
@@ -606,7 +606,7 @@ class ApiClient {
 
   /// The List a Share link's token is for, for its landing screen
   ///
-  /// The token goes in the body so it stays out of URLs and logs. Changes nothing. For a User already a Member of the List it succeeds whatever the link's state, with alreadyMember true. Otherwise an unknown token, or one whose List is gone, is share_link_not_found; one turned off, replaced or expired is rejected with share_link_revoked, share_link_replaced or share_link_expired; one whose List is deleted with list_deleted.
+  /// The token goes in the body so it stays out of URLs and logs. Changes nothing. For a User already a Member of the List it succeeds whatever the link's state, with alreadyMember true, unless the List is deleted (list_deleted, for everyone). Otherwise an unknown token, or one whose List is gone, is share_link_not_found; one turned off, replaced or expired is rejected with share_link_revoked, share_link_replaced or share_link_expired; one whose List is deleted with list_deleted.
   Future<LookupShareLinkResult> lookupShareLink({
     Map<String, Object?> extra = const {
       "openapi.servers": [

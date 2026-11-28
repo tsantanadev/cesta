@@ -96,7 +96,7 @@ func New(d Deps) http.Handler {
 		Logger:           d.Logger,
 		Identity:         users,
 		Lists:            ls,
-		Sharing:          sharing.NewService(d.DB, c, ls, members, users),
+		Sharing:          sharing.NewService(d.PublicHost, d.DB, c, ls, members, users),
 		Sync:             cestasync.NewService(d.DB, c, ls, members, users),
 		PerIP:            ratelimit.New(limits.PerIP, c),
 		TrustedProxyHops: d.TrustedProxyHops,

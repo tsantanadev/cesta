@@ -32,10 +32,12 @@ import (
 // ExpiresAfter is how long a Share link works after it is made.
 const ExpiresAfter = 7 * 24 * time.Hour
 
-// LinkBase is where a Share link points; its token follows. The app opens
-// these links (iOS Associated Domains, Android App Links), and Firebase
-// Hosting serves a fallback page for a browser without the app.
-const LinkBase = "https://cesta.tsantana.dev/join/"
+// DefaultHost is the domain Share links point at when the backend isn't told
+// its own (local dev and tests): prod's. A link is
+// https://<host>/join/<token>; the app opens these (iOS Associated Domains,
+// Android App Links), and Firebase Hosting serves a fallback page for a
+// browser without the app.
+const DefaultHost = "cesta.tsantana.dev"
 
 var (
 	// ErrNotFound is returned for a token no Share link has.
@@ -72,16 +74,24 @@ type Preview struct {
 
 // Service manages Share links.
 type Service struct {
-	db      *pgxpool.Pool
-	clock   clock.Clock
-	lists   *lists.Service
-	members *membership.Service
-	users   *identity.Service
+	linkBase string
+	db       *pgxpool.Pool
+	clock    clock.Clock
+	lists    *lists.Service
+	members  *membership.Service
+	users    *identity.Service
 }
 
-// NewService returns a Service backed by db.
-func NewService(db *pgxpool.Pool, c clock.Clock, ls *lists.Service, members *membership.Service, users *identity.Service) *Service {
-	return &Service{db: db, clock: c, lists: ls, members: members, users: users}
+// NewService returns a Service backed by db whose links point at host (the
+// environment's public domain; DefaultHost if empty), so a link is looked up
+// by the environment that made it.
+func NewService(host string, db *pgxpool.Pool, c clock.Clock, ls *lists.Service, members *membership.Service,
+	users *identity.Service,
+) *Service {
+	if host == "" {
+		host = DefaultHost
+	}
+	return &Service{linkBase: "https://" + host + "/join/", db: db, clock: c, lists: ls, members: members, users: users}
 }
 
 // Create makes a Share link to listID, which owner must own, turning off the
@@ -93,12 +103,12 @@ func (s *Service) Create(ctx context.Context, owner, listID uuid.UUID) (Link, er
 		return Link{}, wrap("create", err)
 	}
 	now := s.clock.Now()
-	link := Link{URL: LinkBase + token, CreatedAt: now, ExpiresAt: now.Add(ExpiresAfter)}
+	link := Link{URL: s.linkBase + token, CreatedAt: now, ExpiresAt: now.Add(ExpiresAfter)}
 	err = pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
 		if _, err := s.lists.LockOwnedLive(ctx, tx, owner, listID); err != nil {
 			return err
 		}
-		if err := turnOff(ctx, tx, listID, "replaced", now); err != nil {
+		if err := turnOff(ctx, tx, listID, replaced, now); err != nil {
 			return err
 		}
 		_, err := tx.Exec(ctx, `
@@ -120,7 +130,7 @@ func (s *Service) Revoke(ctx context.Context, owner, listID uuid.UUID) error {
 		if _, err := s.lists.LockOwnedLive(ctx, tx, owner, listID); err != nil {
 			return err
 		}
-		return turnOff(ctx, tx, listID, "revoked", s.clock.Now())
+		return turnOff(ctx, tx, listID, revoked, s.clock.Now())
 	})
 	return wrap("revoke", err)
 }
@@ -192,21 +202,27 @@ func (s *Service) Join(ctx context.Context, userID uuid.UUID, token string) (uui
 	return listID, nil
 }
 
-// open finds the link with token and its List, read with readList (a plain
-// read or a lock). A Member of the List gets it whatever the link's state;
-// anyone else only while the link works.
+// open finds the link with token and its List, whose name listName reads (a
+// plain read or a lock). A Member of the List gets it whatever the link's state;
+// anyone else only while the link works. A deleted List is lists.ErrDeleted
+// for everyone.
 func (s *Service) open(ctx context.Context, tx pgx.Tx, userID uuid.UUID, token string,
-	readList func(context.Context, pgx.Tx, uuid.UUID) (string, error),
+	listName func(context.Context, pgx.Tx, uuid.UUID) (string, error),
 ) (Preview, error) {
 	l, err := findLink(ctx, tx, token)
 	if err != nil {
 		return Preview{}, err
 	}
 	p := Preview{ListID: l.listID, OwnerID: l.createdBy}
-	if p.ListName, err = readList(ctx, tx, l.listID); err != nil {
+	if p.ListName, err = listName(ctx, tx, l.listID); err != nil {
 		if errors.Is(err, lists.ErrNotFound) {
 			return Preview{}, ErrNotFound
 		}
+		return Preview{}, err
+	}
+	// Read the link again now the List is read: with the lock, this waits out a
+	// concurrent turn-off or replace, so a Join can't slip in on the old state.
+	if l, err = findLink(ctx, tx, token); err != nil {
 		return Preview{}, err
 	}
 	_, err = s.members.RoleIn(ctx, tx, l.listID, userID)
@@ -234,7 +250,7 @@ type storedLink struct {
 	createdBy     uuid.UUID
 	expiresAt     time.Time
 	revokedAt     *time.Time
-	revokedReason *string
+	revokedReason *turnOffReason
 }
 
 func findLink(ctx context.Context, tx pgx.Tx, token string) (storedLink, error) {
@@ -252,7 +268,7 @@ func findLink(ctx context.Context, tx pgx.Tx, token string) (storedLink, error) 
 // turned off after it expired counts as expired.
 func (l storedLink) stoppedAt(now time.Time) error {
 	if l.revokedAt != nil && l.revokedAt.Before(l.expiresAt) {
-		if *l.revokedReason == "replaced" {
+		if *l.revokedReason == replaced {
 			return ErrReplaced
 		}
 		return ErrRevoked
@@ -263,12 +279,19 @@ func (l storedLink) stoppedAt(now time.Time) error {
 	return nil
 }
 
-// turnOff turns off listID's link that isn't already, for reason ("revoked"
-// or "replaced"), as of at.
-func turnOff(ctx context.Context, tx pgx.Tx, listID uuid.UUID, reason string, at time.Time) error {
+// turnOffReason is why a link was turned off: share_links.revoked_reason.
+type turnOffReason string
+
+const (
+	revoked  turnOffReason = "revoked"  // the Owner turned it off
+	replaced turnOffReason = "replaced" // the Owner made a new one
+)
+
+// turnOff turns off listID's link that isn't already, for reason, as of at.
+func turnOff(ctx context.Context, tx pgx.Tx, listID uuid.UUID, reason turnOffReason, at time.Time) error {
 	_, err := tx.Exec(ctx,
 		"UPDATE share_links SET revoked_at = $2, revoked_reason = $3 WHERE list_id = $1 AND revoked_at IS NULL",
-		listID, at, reason)
+		listID, at, string(reason))
 	return err
 }
 

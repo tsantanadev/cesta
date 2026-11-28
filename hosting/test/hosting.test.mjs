@@ -94,6 +94,6 @@ test("/join/<token> is never cached, so a token isn't kept at the edge", () => {
   assert.match(headersFor("/join/abc123")["cache-control"] ?? "", /no-store/);
 });
 
-test("/invite/ links (email Invitations, dropped) are not served", () => {
+test("/invite/ links are not served", () => {
   assert.equal(served("/invite/abc123"), null);
 });

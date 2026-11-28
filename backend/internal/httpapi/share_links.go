@@ -76,7 +76,7 @@ func (s *Server) LookupShareLink(ctx context.Context, req LookupShareLinkRequest
 	if err != nil {
 		return nil, err
 	}
-	if req.Body == nil || req.Body.Token == "" {
+	if !validToken(req.Body) {
 		return LookupShareLink400JSONResponse{BadRequestJSONResponse(missingToken())}, nil
 	}
 	p, err := s.Sharing.Lookup(ctx, u.ID, req.Body.Token)
@@ -105,7 +105,7 @@ func (s *Server) JoinShareLink(ctx context.Context, req JoinShareLinkRequestObje
 	if err != nil {
 		return nil, err
 	}
-	if req.Body == nil || req.Body.Token == "" {
+	if !validToken(req.Body) {
 		return JoinShareLink400JSONResponse{BadRequestJSONResponse(missingToken())}, nil
 	}
 	listID, err := s.Sharing.Join(ctx, u.ID, req.Body.Token)
@@ -159,6 +159,13 @@ func apiShareLinkState(st sharing.State) ShareLinkState {
 
 func shareLinkNotFound() ApiError {
 	return ApiError{Code: ApiErrorCodeShareLinkNotFound, Message: "no such Share link"}
+}
+
+// maxTokenLength is the longest token ShareLinkToken allows; real ones are 43 characters.
+const maxTokenLength = 128
+
+func validToken(body *ShareLinkToken) bool {
+	return body != nil && body.Token != "" && len(body.Token) <= maxTokenLength
 }
 
 func missingToken() ApiError {

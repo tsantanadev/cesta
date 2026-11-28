@@ -316,3 +316,26 @@ func TestTwoJoinsRacingForTheLastPlaceLetExactlyOneIn(t *testing.T) {
 		t.Fatalf("memberCount = %d, want 20", got)
 	}
 }
+
+func TestALinkThatExpiredBeforeItWasReplacedSaysExpired(t *testing.T) {
+	srv := testkit.NewServer(t)
+	ana := srv.As(testkit.Ana)
+	createList(t, ana, groceriesID, "Groceries")
+	token := makeShareLink(t, ana, groceriesID)
+	srv.Clock.Advance(8 * 24 * time.Hour)
+
+	makeShareLink(t, ana, groceriesID)
+
+	res := join(t, srv.As(testkit.Bruno), token)
+	res.RequireStatus(t, http.StatusConflict)
+	res.RequireErrorCode(t, "share_link_expired")
+}
+
+func TestATokenLongerThanAnyShareLinkIsRejected(t *testing.T) {
+	srv := testkit.NewServer(t)
+
+	res := join(t, srv.As(testkit.Bruno), strings.Repeat("a", 129))
+
+	res.RequireStatus(t, http.StatusBadRequest)
+	res.RequireErrorCode(t, "invalid_request")
+}

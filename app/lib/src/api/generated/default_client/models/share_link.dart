@@ -2,7 +2,7 @@
 
 class ShareLink {
   const ShareLink({
-    /// The link to share (https://cesta.tsantana.dev/join/<token>). Returned only when it is made.
+    /// The link to share (https://<the environment's domain>/join/<token>). Returned only when it is made.
     required this.url,
     required this.createdAt,
 
@@ -21,7 +21,7 @@ class ShareLink {
     },
   );
 
-  /// The link to share (https://cesta.tsantana.dev/join/<token>). Returned only when it is made.
+  /// The link to share (https://<the environment's domain>/join/<token>). Returned only when it is made.
   final String url;
 
   final DateTime createdAt;

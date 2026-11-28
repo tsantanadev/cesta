@@ -473,7 +473,7 @@ func (s *Service) Live(ctx context.Context, tx pgx.Tx, listID uuid.UUID) (string
 func live(l listRow, err error) (string, error) {
 	switch {
 	case err != nil:
-		return "", wrap("lock", err)
+		return "", wrap("read", err)
 	case l.deletedAt != nil:
 		return "", ErrDeleted
 	}
