@@ -70,6 +70,9 @@ type Preview struct {
 	OwnerID       uuid.UUID
 	OwnerName     string
 	AlreadyMember bool
+	// Stopped is why the link no longer works (ErrRevoked, ErrReplaced or
+	// ErrExpired), or nil while it does.
+	Stopped error
 }
 
 // Service manages Share links.
@@ -162,9 +165,8 @@ func (s *Service) StateOf(ctx context.Context, owner, listID uuid.UUID) (State, 
 }
 
 // Lookup returns the List the link with token is for, as userID would join
-// it, changing nothing. A Member of the List gets it whatever the link's
-// state. It returns ErrNotFound, ErrRevoked, ErrReplaced, ErrExpired or
-// lists.ErrDeleted.
+// it, with why the link stopped working if it did, changing nothing. It
+// returns ErrNotFound or lists.ErrDeleted.
 func (s *Service) Lookup(ctx context.Context, userID uuid.UUID, token string) (Preview, error) {
 	var p Preview
 	err := pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
@@ -179,8 +181,9 @@ func (s *Service) Lookup(ctx context.Context, userID uuid.UUID, token string) (P
 }
 
 // Join makes userID an Editor of the List the link with token is for, and
-// returns its ID. A Member of the List gets it, and nothing changes. It
-// returns what Lookup does, or membership.ErrListFull.
+// returns its ID. A Member of the List gets it, and nothing changes, whatever
+// the link's state. It returns ErrNotFound, ErrRevoked, ErrReplaced,
+// ErrExpired, lists.ErrDeleted or membership.ErrListFull.
 func (s *Service) Join(ctx context.Context, userID uuid.UUID, token string) (uuid.UUID, error) {
 	var listID uuid.UUID
 	err := pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
@@ -190,8 +193,11 @@ func (s *Service) Join(ctx context.Context, userID uuid.UUID, token string) (uui
 			return err
 		}
 		listID = p.ListID
-		if p.AlreadyMember {
+		switch {
+		case p.AlreadyMember:
 			return nil
+		case p.Stopped != nil:
+			return p.Stopped
 		}
 		_, err = s.members.Join(ctx, tx, listID, userID, s.clock.Now())
 		return err
@@ -203,9 +209,8 @@ func (s *Service) Join(ctx context.Context, userID uuid.UUID, token string) (uui
 }
 
 // open finds the link with token and its List, whose name listName reads (a
-// plain read or a lock). A Member of the List gets it whatever the link's state;
-// anyone else only while the link works. A deleted List is lists.ErrDeleted
-// for everyone.
+// plain read or a lock), and why the link stopped working if it did. A
+// deleted List is lists.ErrDeleted.
 func (s *Service) open(ctx context.Context, tx pgx.Tx, userID uuid.UUID, token string,
 	listName func(context.Context, pgx.Tx, uuid.UUID) (string, error),
 ) (Preview, error) {
@@ -231,11 +236,8 @@ func (s *Service) open(ctx context.Context, tx pgx.Tx, userID uuid.UUID, token s
 		p.AlreadyMember = true
 	case !errors.Is(err, membership.ErrNotAMember):
 		return Preview{}, err
-	default:
-		if err := l.stoppedAt(s.clock.Now()); err != nil {
-			return Preview{}, err
-		}
 	}
+	p.Stopped = l.stoppedAt(s.clock.Now())
 	names, err := s.users.DisplayNamesIn(ctx, tx, []uuid.UUID{l.createdBy})
 	if err != nil {
 		return Preview{}, err

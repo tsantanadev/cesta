@@ -291,12 +291,10 @@ paths:
       operationId: lookupShareLink
       summary: The List a Share link's token is for, for its landing screen
       description: >-
-        The token goes in the body so it stays out of URLs and logs. Changes nothing. For
-        a User already a Member of the List it succeeds whatever the link's state, with
-        alreadyMember true, unless the List is deleted (list_deleted, for everyone). Otherwise an unknown token, or one whose List is gone, is
-        share_link_not_found; one turned off, replaced or expired is rejected with
-        share_link_revoked, share_link_replaced or share_link_expired; one whose List is
-        deleted with list_deleted.
+        The token goes in the body so it stays out of URLs and logs. Changes nothing. A
+        link that stopped working is still described, with its state saying why, so the
+        landing can say whose link it was. An unknown token, or one whose List is gone, is
+        share_link_not_found; one whose List is deleted is list_deleted.
       requestBody:
         required: true
         content:
@@ -325,8 +323,9 @@ paths:
       operationId: joinShareLink
       summary: Join the List a Share link is for, as an Editor
       description: >-
-        Rejected as in lookupShareLink. A User already a Member just gets the List,
-        and nothing changes. A List has at most 20 Members; joining a full List is
+        Rejected as in lookupShareLink, and a link that stopped working with
+        share_link_revoked, share_link_replaced or share_link_expired. A User already a
+        Member just gets the List, and nothing changes, whatever the link's state. A List has at most 20 Members; joining a full List is
         rejected with list_full.
       requestBody:
         required: true
@@ -699,8 +698,15 @@ components:
           description: The token from the link's path, after /join/.
     ShareLinkPreview:
       type: object
-      required: [listId, listName, owner, alreadyMember]
+      required: [listId, listName, owner, alreadyMember, state]
       properties:
+        state:
+          type: string
+          enum: [works, revoked, replaced, expired]
+          description: >-
+            Whether the link works, or why not: the Owner turned it off (revoked), made a
+            newer one (replaced), or it is more than 7 days old (expired). A Member can
+            open the List whatever it says.
         listId:
           type: string
           format: uuid

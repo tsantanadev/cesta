@@ -31,6 +31,7 @@ export 'default_client/models/push_response.dart';
 export 'default_client/models/role.dart';
 export 'default_client/models/share_link.dart';
 export 'default_client/models/share_link_preview.dart';
+export 'default_client/models/share_link_preview_state.dart';
 export 'default_client/models/share_link_state.dart';
 export 'default_client/models/share_link_token.dart';
 export 'default_client/models/tombstone.dart';

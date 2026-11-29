@@ -29,6 +29,7 @@ type shareLinkPreview struct {
 	ListName      string  `json:"listName"`
 	Owner         userRef `json:"owner"`
 	AlreadyMember bool    `json:"alreadyMember"`
+	State         string  `json:"state"`
 }
 
 const shareLinkBase = "https://cesta.tsantana.dev/join/"
@@ -102,8 +103,9 @@ func TestTheLandingShowsTheListAndItsOwner(t *testing.T) {
 
 	res.RequireStatus(t, http.StatusOK)
 	got := decodeJSON[shareLinkPreview](t, res)
-	if got.ListID != groceriesID || got.ListName != "Groceries" || got.Owner.DisplayName != "Ana Souza" || got.AlreadyMember {
-		t.Fatalf("preview = %+v, want Groceries by Ana Souza, not yet a Member", got)
+	if got.ListID != groceriesID || got.ListName != "Groceries" || got.Owner.DisplayName != "Ana Souza" || got.AlreadyMember ||
+		got.State != "works" {
+		t.Fatalf("preview = %+v, want Groceries by Ana Souza, working, not yet a Member", got)
 	}
 	if lists := myLists(t, bruno); len(lists) != 0 {
 		t.Fatalf("Bruno's Lists = %+v, want none: looking up doesn't join", lists)
@@ -134,19 +136,20 @@ func TestAMemberOpeningAShareLinkJustGetsTheList(t *testing.T) {
 
 func TestAnOldShareLinkIsRejectedSayingWhy(t *testing.T) {
 	cases := []struct {
-		name string
-		stop func(srv *testkit.Server, ana *testkit.Client)
-		code string
+		name  string
+		stop  func(srv *testkit.Server, ana *testkit.Client)
+		code  string
+		state string
 	}{
 		{"turned off", func(_ *testkit.Server, ana *testkit.Client) {
 			ana.Delete(t, "/api/lists/"+groceriesID+"/share-link").RequireStatus(t, http.StatusOK)
-		}, "share_link_revoked"},
+		}, "share_link_revoked", "revoked"},
 		{"replaced", func(_ *testkit.Server, ana *testkit.Client) {
 			makeShareLink(t, ana, groceriesID)
-		}, "share_link_replaced"},
+		}, "share_link_replaced", "replaced"},
 		{"expired", func(srv *testkit.Server, _ *testkit.Client) {
 			srv.Clock.Advance(7 * 24 * time.Hour)
-		}, "share_link_expired"},
+		}, "share_link_expired", "expired"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -157,9 +160,15 @@ func TestAnOldShareLinkIsRejectedSayingWhy(t *testing.T) {
 
 			tc.stop(srv, ana)
 
-			for _, res := range []*testkit.Response{lookup(t, bruno, token), join(t, bruno, token)} {
-				res.RequireStatus(t, http.StatusConflict)
-				res.RequireErrorCode(t, tc.code)
+			res := join(t, bruno, token)
+			res.RequireStatus(t, http.StatusConflict)
+			res.RequireErrorCode(t, tc.code)
+			// The landing still says whose link it was, and to which List.
+			looked := lookup(t, bruno, token)
+			looked.RequireStatus(t, http.StatusOK)
+			if got := decodeJSON[shareLinkPreview](t, looked); got.State != tc.state || got.ListName != "Groceries" ||
+				got.Owner.DisplayName != "Ana Souza" {
+				t.Fatalf("preview = %+v, want Groceries by Ana Souza, %s", got, tc.state)
 			}
 			if lists := myLists(t, bruno); len(lists) != 0 {
 				t.Fatalf("Bruno's Lists = %+v, want none", lists)
@@ -329,6 +338,9 @@ func TestALinkThatExpiredBeforeItWasReplacedSaysExpired(t *testing.T) {
 	res := join(t, srv.As(testkit.Bruno), token)
 	res.RequireStatus(t, http.StatusConflict)
 	res.RequireErrorCode(t, "share_link_expired")
+	if got := decodeJSON[shareLinkPreview](t, lookup(t, srv.As(testkit.Bruno), token)); got.State != "expired" {
+		t.Fatalf("preview = %+v, want expired", got)
+	}
 }
 
 func TestATokenLongerThanAnyShareLinkIsRejected(t *testing.T) {

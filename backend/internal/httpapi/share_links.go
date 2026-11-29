@@ -80,9 +80,6 @@ func (s *Server) LookupShareLink(ctx context.Context, req LookupShareLinkRequest
 		return LookupShareLink400JSONResponse{BadRequestJSONResponse(missingToken())}, nil
 	}
 	p, err := s.Sharing.Lookup(ctx, u.ID, req.Body.Token)
-	if apiErr, ok := shareLinkStopped(err); ok {
-		return LookupShareLink409JSONResponse{ConflictJSONResponse(apiErr)}, nil
-	}
 	switch {
 	case errors.Is(err, sharing.ErrNotFound):
 		return LookupShareLink404JSONResponse{NotFoundJSONResponse(shareLinkNotFound())}, nil
@@ -96,7 +93,22 @@ func (s *Server) LookupShareLink(ctx context.Context, req LookupShareLinkRequest
 		ListName:      p.ListName,
 		Owner:         UserRef{Id: p.OwnerID, DisplayName: p.OwnerName},
 		AlreadyMember: p.AlreadyMember,
+		State:         shareLinkState(p.Stopped),
 	}, nil
+}
+
+// shareLinkState is ShareLinkPreview's state for a link stopped with err (nil while it works).
+func shareLinkState(stopped error) ShareLinkPreviewState {
+	switch {
+	case errors.Is(stopped, sharing.ErrRevoked):
+		return Revoked
+	case errors.Is(stopped, sharing.ErrReplaced):
+		return Replaced
+	case errors.Is(stopped, sharing.ErrExpired):
+		return Expired
+	default:
+		return Works
+	}
 }
 
 // JoinShareLink makes the signed-in User an Editor of the List a Share link is for.
