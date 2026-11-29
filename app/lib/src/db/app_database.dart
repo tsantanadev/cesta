@@ -135,6 +135,29 @@ class SyncCursor extends Table {
   Set<Column> get primaryKey => {id};
 }
 
+/// The deep link opened while signed out (single row, id 1), so it is still
+/// opened after the User signs in even if the app restarted meanwhile. See
+/// `PendingLink`.
+class PendingDeepLink extends Table {
+  IntColumn get id => integer()();
+  TextColumn get location => text()();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+/// The Share links this phone made (one per List): the server keeps only a
+/// hash of each, so this is the only place its URL is, for Share list to show
+/// its Share QR code again (decision on #10).
+class MadeShareLinks extends Table {
+  TextColumn get listId => text()();
+  TextColumn get url => text()();
+  DateTimeColumn get expiresAt => dateTime()();
+
+  @override
+  Set<Column> get primaryKey => {listId};
+}
+
 /// Stores [Role] by its API wire value.
 class _RoleConverter extends TypeConverter<Role, String> {
   const _RoleConverter();
@@ -202,12 +225,24 @@ class _HealthDatabaseConverter extends TypeConverter<HealthDatabase, String> {
 ///
 /// Production opens it with `driftDatabase(name: 'cesta')`; tests pass
 /// `NativeDatabase.memory()`.
-@DriftDatabase(tables: [KnownHealth, SignedInUser, KnownLists, SyncedItems, SyncedHistory, Outbox, SyncCursor])
+@DriftDatabase(
+  tables: [
+    KnownHealth,
+    SignedInUser,
+    KnownLists,
+    SyncedItems,
+    SyncedHistory,
+    Outbox,
+    SyncCursor,
+    PendingDeepLink,
+    MadeShareLinks,
+  ],
+)
 class AppDatabase extends _$AppDatabase {
   AppDatabase(super.executor);
 
   @override
-  int get schemaVersion => 5;
+  int get schemaVersion => 7;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -225,12 +260,36 @@ class AppDatabase extends _$AppDatabase {
         // table existed comes too.
         await delete(syncCursor).go();
       }
+      if (from < 6) await m.createTable(pendingDeepLink);
+      if (from < 7) await m.createTable(madeShareLinks);
     },
   );
 
-  /// Forgets every Item, the Item history, pending changes and the pull
-  /// cursor (sign out, or another User signing in).
+  /// Keeps [location] as the deep link to open after sign-in, or forgets it when null.
+  Future<void> savePendingLink(String? location) => location == null
+      ? delete(pendingDeepLink).go()
+      : into(pendingDeepLink)
+            .insertOnConflictUpdate(PendingDeepLinkCompanion.insert(id: const Value(1), location: location));
+
+  /// Keeps the Share link this phone made for List [listId], in place of any before.
+  Future<void> saveMadeShareLink(String listId, {required String url, required DateTime expiresAt}) =>
+      into(madeShareLinks)
+          .insertOnConflictUpdate(MadeShareLinksCompanion.insert(listId: listId, url: url, expiresAt: expiresAt));
+
+  /// The Share link this phone made for List [listId], if it kept one.
+  Future<MadeShareLink?> readMadeShareLink(String listId) =>
+      (select(madeShareLinks)..where((t) => t.listId.equals(listId))).getSingleOrNull();
+
+  Future<void> forgetMadeShareLink(String listId) =>
+      (delete(madeShareLinks)..where((t) => t.listId.equals(listId))).go();
+
+  Future<String?> readPendingLink() async =>
+      (await (select(pendingDeepLink)..where((t) => t.id.equals(1))).getSingleOrNull())?.location;
+
+  /// Forgets every Item, the Item history, pending changes, the pull cursor
+  /// and the Share links made here (sign out, or another User signing in).
   Future<void> clearSyncedData() => transaction(() async {
+    await delete(madeShareLinks).go();
     await delete(syncedItems).go();
     await delete(syncedHistory).go();
     await delete(outbox).go();

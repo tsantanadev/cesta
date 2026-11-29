@@ -157,11 +157,6 @@ class _ListsScreenState extends State<ListsScreen> {
     Role.owner => l10n.listsOnlyYou,
   };
 
-  static String _initials(String name) {
-    final words = name.trim().split(RegExp(r'\s+')).where((w) => w.isNotEmpty).take(2);
-    return words.map((w) => String.fromCharCode(w.runes.first).toUpperCase()).join();
-  }
-
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
@@ -172,7 +167,7 @@ class _ListsScreenState extends State<ListsScreen> {
         title: l10n.listsTitle,
         actions: [
           CesAvatarButton(
-            initials: _initials(widget.session.user?.displayName ?? ''),
+            initials: initialsOf(widget.session.user?.displayName ?? ''),
             tooltip: l10n.userMenu,
             onPressed: _openUserMenu,
           ),

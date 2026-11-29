@@ -529,4 +529,112 @@ class AppLocalizationsPt extends AppLocalizations {
   String itemLimitBodyClearChecked(int max) {
     return 'Uma lista pode ter até $max itens. Limpe os itens marcados ou remova os que você não precisa mais para abrir espaço.';
   }
+
+  @override
+  String get shareTitle => 'Compartilhar lista';
+
+  @override
+  String shareScanToJoin(String list) {
+    return 'Escaneie para entrar em $list';
+  }
+
+  @override
+  String shareQrLabel(String list) {
+    return 'Código QR para entrar em $list';
+  }
+
+  @override
+  String shareLinkExplanation(String date) {
+    return 'Quem abrir este link pode adicionar e marcar itens. O link para de funcionar em $date.';
+  }
+
+  @override
+  String get shareLinkButton => 'Compartilhar link';
+
+  @override
+  String get shareTurnOffLink => 'Desativar link';
+
+  @override
+  String shareTurnOnTitle(String list) {
+    return 'Compartilhar $list';
+  }
+
+  @override
+  String get shareTurnOnExplanation =>
+      'Ative um link e envie para quem faz compras com você. Quem abrir pode entrar, adicionar e marcar itens. Ele funciona por 7 dias, e você pode desativá-lo quando quiser.';
+
+  @override
+  String get shareTurnOnLink => 'Ativar link';
+
+  @override
+  String shareElsewhereTitle(String date) {
+    return 'Há um link ativo até $date';
+  }
+
+  @override
+  String get shareElsewhereExplanation =>
+      'Ele foi criado em outro celular, então não dá para mostrá-lo aqui. Para compartilhar deste celular, crie um novo link: o antigo para de funcionar.';
+
+  @override
+  String get shareMakeNewLink => 'Criar novo link';
+
+  @override
+  String shareMemberCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(count, locale: localeName, other: '$count membros', one: '1 membro');
+    return '$_temp0';
+  }
+
+  @override
+  String get shareLinkTitle => 'Entrar em uma lista';
+
+  @override
+  String shareLinkHeading(String owner, String list) {
+    return '$owner compartilhou $list com você';
+  }
+
+  @override
+  String get shareLinkBody => 'Entre para adicionar e marcar itens com as pessoas desta lista.';
+
+  @override
+  String get shareLinkJoin => 'Entrar';
+
+  @override
+  String get shareLinkNotNow => 'Agora não';
+
+  @override
+  String shareLinkJoined(String list) {
+    return 'Você entrou em $list';
+  }
+
+  @override
+  String get shareLinkStoppedTitle => 'Este link não funciona mais';
+
+  @override
+  String shareLinkExpired(String owner, String list) {
+    return 'Ele expirou 7 dias depois que $owner o criou. Peça um novo link para entrar em $list.';
+  }
+
+  @override
+  String shareLinkRevoked(String owner) {
+    return '$owner desativou este link. Peça um novo.';
+  }
+
+  @override
+  String shareLinkReplaced(String owner) {
+    return '$owner criou um link mais novo. Peça esse link.';
+  }
+
+  @override
+  String shareLinkListFull(String list, int limit) {
+    return '$list já tem $limit membros, o máximo que uma lista pode ter.';
+  }
+
+  @override
+  String get shareLinkListDeleted => 'O dono apagou esta lista.';
+
+  @override
+  String get shareLinkNotFound => 'Este link não é de nenhuma lista. Confira se você copiou ele inteiro.';
+
+  @override
+  String get shareGoToLists => 'Ir para suas listas';
 }
