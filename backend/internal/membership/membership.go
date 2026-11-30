@@ -65,6 +65,12 @@ type Member struct {
 	JoinedAt time.Time
 }
 
+// ActiveEditor is an active Editor of a List.
+type ActiveEditor struct {
+	ListID uuid.UUID
+	UserID uuid.UUID
+}
+
 // Service answers who is a Member of a List.
 type Service struct {
 	db         *pgxpool.Pool
@@ -240,6 +246,35 @@ func (s *Service) MembersOf(ctx context.Context, listIDs []uuid.UUID) (map[uuid.
 // MembersOfIn is MembersOf inside the caller's transaction tx.
 func (s *Service) MembersOfIn(ctx context.Context, tx pgx.Tx, listIDs []uuid.UUID) (map[uuid.UUID][]Member, error) {
 	return membersOf(ctx, tx, listIDs)
+}
+
+// LockActiveEditorsIn locks and returns every active Editor on listIDs
+// (user_id <> ownerID, removed_at IS NULL) in deterministic (list_id, user_id)
+// order. The caller holds FOR UPDATE locks on those Lists.
+func (s *Service) LockActiveEditorsIn(
+	ctx context.Context, tx pgx.Tx, listIDs []uuid.UUID, ownerID uuid.UUID,
+) ([]ActiveEditor, error) {
+	if len(listIDs) == 0 {
+		return nil, nil
+	}
+	rows, err := tx.Query(ctx, `
+		SELECT list_id, user_id
+		FROM list_members
+		WHERE list_id = ANY($1) AND user_id <> $2 AND removed_at IS NULL
+		ORDER BY list_id, user_id
+		FOR UPDATE`, listIDs, ownerID)
+	if err != nil {
+		return nil, fmt.Errorf("membership: lock active editors: %w", err)
+	}
+	editors, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (ActiveEditor, error) {
+		var e ActiveEditor
+		err := row.Scan(&e.ListID, &e.UserID)
+		return e, err
+	})
+	if err != nil {
+		return nil, fmt.Errorf("membership: lock active editors: %w", err)
+	}
+	return editors, nil
 }
 
 func membersOf(ctx context.Context, q querier, listIDs []uuid.UUID) (map[uuid.UUID][]Member, error) {

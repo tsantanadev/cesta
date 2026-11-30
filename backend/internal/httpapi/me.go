@@ -39,6 +39,18 @@ func (s *Server) UpdateMe(ctx context.Context, req UpdateMeRequestObject) (Updat
 	return UpdateMe200JSONResponse(apiUser(u)), nil
 }
 
+// DeleteMe permanently deletes the signed-in User and their owned Lists.
+func (s *Server) DeleteMe(ctx context.Context, _ DeleteMeRequestObject) (DeleteMeResponseObject, error) {
+	u, err := signedIn(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.Identity.Delete(ctx, u.ID, s.Lists.PrepareUserDeletionIn); err != nil {
+		return nil, err
+	}
+	return DeleteMe204Response{}, nil
+}
+
 // signedIn returns the User the authenticate middleware put in ctx. Its absence
 // on an operation that requires auth is a wiring bug, not a client error.
 func signedIn(ctx context.Context) (identity.User, error) {

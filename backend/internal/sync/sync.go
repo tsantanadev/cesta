@@ -222,6 +222,15 @@ func (s *Service) apply(ctx context.Context, tx pgx.Tx, userID uuid.UUID, m Muta
 	default:
 		return rejected(ReasonInvalidRequest, fmt.Sprintf("unknown mutation type %q", m.Type)), nil
 	}
+	if m.ListID != uuid.Nil && (errors.Is(err, lists.ErrNotFound) || errors.Is(err, lists.ErrItemNotFound)) {
+		deleted, checkErr := s.lists.HasDeletedListTombstoneIn(ctx, tx, userID, m.ListID)
+		if checkErr != nil {
+			return Result{}, checkErr
+		}
+		if deleted {
+			err = lists.ErrDeleted
+		}
+	}
 	return result(err)
 }
 
