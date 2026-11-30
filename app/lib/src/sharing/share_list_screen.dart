@@ -86,30 +86,26 @@ class _ShareListScreenState extends State<ShareListScreen> {
       builder: (context, _) {
         final list = _list;
         final link = _link;
-        return Scaffold(
-          body: SafeArea(
-            child: ListView(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
-              children: [
-                CesCloseBar(title: l10n.shareTitle, onClose: () => context.pop()),
-                if (_failure case final failure? when link == null) ...[
-                  CesMessage(tone: CesMessageTone.error, text: sharingFailureMessage(l10n, failure)),
-                  const SizedBox(height: 16),
-                  CesButton(label: l10n.userLoadRetry, onPressed: () => unawaited(_retry())),
-                ] else if (link == null)
-                  CesProgress(label: l10n.loading)
-                else ...[
-                  _card(l10n, link, list?.name ?? ''),
-                  if (list != null)
-                    CesMembersHeader(
-                      title: l10n.shareMemberCount(list.memberCount),
-                      actionLabel: link is NoLink ? null : l10n.shareTurnOffLink,
-                      onAction: _busy ? null : () => unawaited(_change(widget.sharing.turnOff)),
-                    ),
-                ],
-              ],
-            ),
-          ),
+        return CesCloseScaffold(
+          title: l10n.shareTitle,
+          onClose: () => context.pop(),
+          children: [
+            if (_failure case final failure? when link == null) ...[
+              CesMessage(tone: CesMessageTone.error, text: sharingFailureMessage(l10n, failure)),
+              const CesGap.md(),
+              CesButton(label: l10n.userLoadRetry, onPressed: () => unawaited(_retry())),
+            ] else if (link == null)
+              CesProgress(label: l10n.loading)
+            else ...[
+              _card(l10n, link, list?.name ?? ''),
+              if (list != null)
+                CesMembersHeader(
+                  title: l10n.shareMemberCount(list.memberCount),
+                  actionLabel: link is NoLink ? null : l10n.shareTurnOffLink,
+                  onAction: _busy ? null : () => unawaited(_change(widget.sharing.turnOff)),
+                ),
+            ],
+          ],
         );
       },
     );

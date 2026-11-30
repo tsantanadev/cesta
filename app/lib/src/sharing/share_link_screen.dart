@@ -4,7 +4,6 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../l10n/app_localizations.dart';
-import '../api/generated/cesta_api.dart';
 import '../lists/lists_controller.dart';
 import '../routes.dart';
 import '../ui/components.dart';
@@ -27,7 +26,7 @@ class ShareLinkScreen extends StatefulWidget {
 }
 
 class _ShareLinkScreenState extends State<ShareLinkScreen> {
-  ShareLinkPreview? _preview;
+  LinkPreview? _preview;
 
   /// Why the link can't be looked up or joined, if it can't.
   SharingFailure? _failure;
@@ -47,8 +46,21 @@ class _ShareLinkScreenState extends State<ShareLinkScreen> {
     });
     final result = await widget.sharing.lookup(widget.token);
     if (!mounted) return;
-    if (result case SharingDone(value: ShareLinkPreview(alreadyMember: true, :final listId))) {
-      context.go(Routes.list(listId));
+    if (result case SharingDone(value: LinkPreview(alreadyMember: true, :final listId))) {
+      final failure = await widget.lists.ensureLoaded(listId);
+      if (!mounted) return;
+      if (failure == null) {
+        context.go(Routes.list(listId));
+        return;
+      }
+      setState(() {
+        _loading = false;
+        _failure = switch (failure) {
+          ListOffline() => const SharingOffline(),
+          ListRateLimited() => const SharingRateLimited(),
+          _ => const SharingFailed(),
+        };
+      });
       return;
     }
     setState(() {
@@ -84,45 +96,26 @@ class _ShareLinkScreenState extends State<ShareLinkScreen> {
 
   void _goToLists() => context.go(Routes.home);
 
-  /// Whether [failure] is worth trying again, rather than the link being beyond use.
-  static bool _retryable(SharingFailure failure) => failure is! ShareLinkUnusable && failure is! SharingListGone;
-
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    return Scaffold(
-      body: SafeArea(
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
-          children: [
-            CesCloseBar(title: l10n.shareLinkTitle, onClose: _goToLists),
-            if (_loading) CesProgress(label: l10n.loading) else _card(l10n),
-          ],
-        ),
-      ),
+    return CesCloseScaffold(
+      title: l10n.shareLinkTitle,
+      onClose: _goToLists,
+      children: [if (_loading) CesProgress(label: l10n.loading) else _card(l10n)],
     );
   }
 
   Widget _card(AppLocalizations l10n) {
     final preview = _preview;
     final failure = _failure;
-    final owner = preview?.owner.displayName;
-    final list = preview?.listName;
     final goToLists = CesButton(label: l10n.shareGoToLists, onPressed: _goToLists);
 
     // The link can't be used: it stopped working, or its List is gone or full.
-    final problem = switch ((preview?.state, failure)) {
-      (_, ShareLinkUnusable(:final reason)) => reason,
-      (ShareLinkPreviewState.expired, _) => ShareLinkProblem.expired,
-      (ShareLinkPreviewState.revoked, _) => ShareLinkProblem.revoked,
-      (ShareLinkPreviewState.replaced, _) => ShareLinkProblem.replaced,
-      _ => null,
-    };
-    if (problem != null) {
-      final limit = failure is ShareLinkUnusable ? failure.limit : null;
+    if (failure case final ShareLinkUnusable unusable) {
       return CesShareCard(
         title: l10n.shareLinkStoppedTitle,
-        body: shareLinkProblemMessage(l10n, problem, owner: owner, list: list, limit: limit),
+        body: shareLinkProblemMessage(l10n, unusable, preview: preview),
         actions: [goToLists],
       );
     }
@@ -140,12 +133,11 @@ class _ShareLinkScreenState extends State<ShareLinkScreen> {
     }
 
     return CesShareCard(
-      leading: CesAvatar(initials: initialsOf(preview.owner.displayName)),
-      title: l10n.shareLinkHeading(preview.owner.displayName, preview.listName),
+      leading: CesAvatar(initials: initialsOf(preview.ownerName)),
+      title: l10n.shareLinkHeading(preview.ownerName, preview.listName),
       body: l10n.shareLinkBody,
       actions: [
-        if (failure case final failure? when _retryable(failure))
-          CesMessage(tone: CesMessageTone.error, text: sharingFailureMessage(l10n, failure)),
+        if (failure != null) CesMessage(tone: CesMessageTone.error, text: sharingFailureMessage(l10n, failure)),
         CesButton(label: l10n.shareLinkJoin, icon: CesIcons.check, busy: _joining, onPressed: () => unawaited(_join())),
         CesButton.outline(label: l10n.shareLinkNotNow, onPressed: _goToLists),
       ],

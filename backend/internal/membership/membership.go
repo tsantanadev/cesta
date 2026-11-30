@@ -41,12 +41,23 @@ type Membership struct {
 
 // Service answers who is a Member of a List.
 type Service struct {
-	db *pgxpool.Pool
+	db         *pgxpool.Pool
+	maxPerList int
 }
 
-// NewService returns a Service backed by db.
-func NewService(db *pgxpool.Pool) *Service {
-	return &Service{db: db}
+// NewService returns a Service backed by db. maxPerList is how many Members a
+// List can have, including the Owner; 0 means DefaultMaxPerList.
+func NewService(db *pgxpool.Pool, maxPerList int) *Service {
+	if maxPerList <= 0 {
+		maxPerList = DefaultMaxPerList
+	}
+	return &Service{db: db, maxPerList: maxPerList}
+}
+
+// MaxPerList returns the configured maximum number of Members a List can have,
+// including the Owner.
+func (s *Service) MaxPerList() int {
+	return s.maxPerList
 }
 
 // Grant makes userID a Member of listID with role, as of at, inside the
@@ -153,17 +164,17 @@ func count(ctx context.Context, q querier, listID uuid.UUID) (int, error) {
 	return n, nil
 }
 
-// MaxPerList is how many Members a List can have, including the Owner.
-const MaxPerList = 20
+// DefaultMaxPerList is how many Members a List can have, including the Owner.
+const DefaultMaxPerList = 20
 
 // ErrListFull is returned by Join when the List already has the most Members allowed.
 var ErrListFull = errors.New("list is full")
 
 // Join makes userID an Editor of listID, as of at, inside the caller's
 // transaction tx, unless they are already a Member (then joined is false and
-// nothing changes). It returns ErrListFull if the List already has MaxPerList
-// Members. The caller holds a lock on the List, so two joins can't both take
-// the last place.
+// nothing changes). It returns ErrListFull if the List already has the
+// configured maximum number of Members. The caller holds a lock on the List,
+// so two joins can't both take the last place.
 func (s *Service) Join(ctx context.Context, tx pgx.Tx, listID, userID uuid.UUID, at time.Time) (joined bool, err error) {
 	_, err = roleOf(ctx, tx, listID, userID)
 	switch {
@@ -176,7 +187,7 @@ func (s *Service) Join(ctx context.Context, tx pgx.Tx, listID, userID uuid.UUID,
 	if err != nil {
 		return false, err
 	}
-	if n >= MaxPerList {
+	if n >= s.maxPerList {
 		return false, ErrListFull
 	}
 	return true, s.Grant(ctx, tx, listID, userID, Editor, at)

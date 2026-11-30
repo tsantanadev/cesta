@@ -68,6 +68,11 @@ func WithMaxListsPerUser(n int) Option {
 	return func(d *app.Deps) { d.MaxListsPerUser = n }
 }
 
+// WithMaxMembersPerList sets how many Members a List can have, including the Owner.
+func WithMaxMembersPerList(n int) Option {
+	return func(d *app.Deps) { d.MaxMembersPerList = n }
+}
+
 // NewServer starts the backend against a fresh migrated database. It is torn down when t ends.
 //
 // The server trusts one proxy hop, so Client.FromIP can pose as different

@@ -292,6 +292,22 @@ func TestJoiningAListThatAlreadyHasTwentyMembersIsRejected(t *testing.T) {
 	}
 }
 
+func TestTheMemberLimitIsConfigurable(t *testing.T) {
+	srv := testkit.NewServer(t, testkit.WithMaxMembersPerList(2))
+	ana := srv.As(testkit.Ana)
+	createList(t, ana, groceriesID, "Groceries")
+	token := makeShareLink(t, ana, groceriesID)
+	join(t, srv.As(testkit.Bruno), token).RequireStatus(t, http.StatusOK)
+
+	res := join(t, srv.As(carlaIdentity), token)
+
+	res.RequireStatus(t, http.StatusConflict)
+	res.RequireJSON(t, `{"code": "list_full", "limit": 2, "message": "the List already has the limit of 2 Members"}`)
+	if got := myLists(t, ana)[0].MemberCount; got != 2 {
+		t.Fatalf("memberCount = %d, want 2", got)
+	}
+}
+
 func TestTwoJoinsRacingForTheLastPlaceLetExactlyOneIn(t *testing.T) {
 	srv := testkit.NewServer(t, generousRateLimits())
 	ana := srv.As(testkit.Ana)

@@ -130,7 +130,7 @@ func (s *Server) JoinShareLink(ctx context.Context, req JoinShareLinkRequestObje
 	case errors.Is(err, lists.ErrDeleted):
 		return JoinShareLink409JSONResponse{ConflictJSONResponse(listDeleted())}, nil
 	case errors.Is(err, membership.ErrListFull):
-		return JoinShareLink409JSONResponse{ConflictJSONResponse(listFull())}, nil
+		return JoinShareLink409JSONResponse{ConflictJSONResponse(listFull(s.Sharing.MaxMembersPerList()))}, nil
 	case err != nil:
 		return nil, err
 	}
@@ -184,8 +184,7 @@ func missingToken() ApiError {
 	return ApiError{Code: ApiErrorCodeInvalidRequest, Message: "send the token from the Share link"}
 }
 
-func listFull() ApiError {
-	limit := membership.MaxPerList
+func listFull(limit int) ApiError {
 	return ApiError{
 		Code:    ApiErrorCodeListFull,
 		Message: fmt.Sprintf("the List already has the limit of %d Members", limit),

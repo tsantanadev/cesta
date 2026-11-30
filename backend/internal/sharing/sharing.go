@@ -97,6 +97,12 @@ func NewService(host string, db *pgxpool.Pool, c clock.Clock, ls *lists.Service,
 	return &Service{linkBase: "https://" + host + "/join/", db: db, clock: c, lists: ls, members: members, users: users}
 }
 
+// MaxMembersPerList returns the configured maximum number of Members a List
+// can have, including the Owner.
+func (s *Service) MaxMembersPerList() int {
+	return s.members.MaxPerList()
+}
+
 // Create makes a Share link to listID, which owner must own, turning off the
 // List's previous one. It returns lists.ErrNotFound, lists.ErrNotOwner or
 // lists.ErrDeleted.

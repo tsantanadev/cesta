@@ -40,9 +40,13 @@ final class SharingListGone extends SharingFailure {
 
 /// The Share link can't be used to join: [reason] says why.
 final class ShareLinkUnusable extends SharingFailure {
-  const ShareLinkUnusable(this.reason, {this.limit});
+  const ShareLinkUnusable(this.reason, {this.owner, this.list, this.limit});
 
   final ShareLinkProblem reason;
+
+  /// Who made the link and its List, when known.
+  final String? owner;
+  final String? list;
 
   /// The most Members a List can have, when [reason] is [ShareLinkProblem.listFull].
   final int? limit;
@@ -50,6 +54,21 @@ final class ShareLinkUnusable extends SharingFailure {
 
 /// Why a Share link can't be used to join.
 enum ShareLinkProblem { notFound, listDeleted, listFull, expired, revoked, replaced }
+
+/// What a usable Share link opens: the List and its Owner.
+final class LinkPreview {
+  const LinkPreview({
+    required this.listId,
+    required this.listName,
+    required this.ownerName,
+    required this.alreadyMember,
+  });
+
+  final String listId;
+  final String listName;
+  final String ownerName;
+  final bool alreadyMember;
+}
 
 /// Where a List's Share link stands, as Share list shows it.
 sealed class LinkState {
@@ -140,16 +159,39 @@ class Sharing {
     };
   });
 
-  /// The List the Share link with [token] is for, and whether it still works.
-  Future<SharingResult<ShareLinkPreview>> lookup(String token) => _load(() async {
+  /// The List the Share link with [token] is for, or [ShareLinkUnusable] when
+  /// the link can't be used to join.
+  Future<SharingResult<LinkPreview>> lookup(String token) => _load(() async {
     return switch (await _api.lookupShareLink(body: ShareLinkToken(token: token))) {
-      LookupShareLink200(:final value) => SharingDone(value),
+      LookupShareLink200(:final value) => _previewResult(value),
       LookupShareLink404() || LookupShareLink400() => const ShareLinkUnusable(ShareLinkProblem.notFound),
       LookupShareLink409() => const ShareLinkUnusable(ShareLinkProblem.listDeleted),
       LookupShareLink429() => const SharingRateLimited(),
       LookupShareLink401() => const SharingFailed(),
     };
   });
+
+  static SharingResult<LinkPreview> _previewResult(ShareLinkPreview preview) {
+    if (!preview.alreadyMember) {
+      final stopped = switch (preview.state) {
+        ShareLinkPreviewState.works => null,
+        ShareLinkPreviewState.expired => ShareLinkProblem.expired,
+        ShareLinkPreviewState.revoked => ShareLinkProblem.revoked,
+        ShareLinkPreviewState.replaced => ShareLinkProblem.replaced,
+      };
+      if (stopped != null) {
+        return ShareLinkUnusable(stopped, owner: preview.owner.displayName, list: preview.listName);
+      }
+    }
+    return SharingDone(
+      LinkPreview(
+        listId: preview.listId,
+        listName: preview.listName,
+        ownerName: preview.owner.displayName,
+        alreadyMember: preview.alreadyMember,
+      ),
+    );
+  }
 
   /// Makes the User an Editor of the List the Share link with [token] is for,
   /// and returns it.

@@ -13,6 +13,7 @@
 //	RATE_LIMIT_PER_USER          requests allowed per User, as <burst>/<every> (default 60/500ms)
 //	MAX_LISTS_PER_USER           live Lists a User can own (default 100)
 //	MAX_ITEMS_PER_LIST           Items a List can hold (default 500)
+//	MAX_MEMBERS_PER_LIST         Members a List can have (default 20)
 //	PORT                         HTTP port (default 8080)
 //	LOG_LEVEL                    debug, info, warn or error (default info)
 //	PUBLIC_HOST                  custom domain served by Firebase Hosting; other requests get 404 (off when unset)
@@ -171,6 +172,10 @@ func serve(ctx context.Context, logger *slog.Logger) error {
 	if err != nil {
 		return err
 	}
+	maxMembers, err := positiveEnv("MAX_MEMBERS_PER_LIST")
+	if err != nil {
+		return err
+	}
 	publicHost := os.Getenv("PUBLIC_HOST")
 	port := os.Getenv("PORT")
 	if port == "" {
@@ -198,14 +203,15 @@ func serve(ctx context.Context, logger *slog.Logger) error {
 	srv := &http.Server{
 		Addr: net.JoinHostPort("", port),
 		Handler: app.New(app.Deps{
-			DB:               pool,
-			Logger:           logger,
-			TokenVerifier:    firebase.NewVerifier(projectID),
-			TrustedProxyHops: hops,
-			RateLimits:       limits,
-			PublicHost:       publicHost,
-			MaxListsPerUser:  maxLists,
-			MaxItemsPerList:  maxItems,
+			DB:                pool,
+			Logger:            logger,
+			TokenVerifier:     firebase.NewVerifier(projectID),
+			TrustedProxyHops:  hops,
+			RateLimits:        limits,
+			PublicHost:        publicHost,
+			MaxListsPerUser:   maxLists,
+			MaxItemsPerList:   maxItems,
+			MaxMembersPerList: maxMembers,
 		}),
 		ReadHeaderTimeout: 10 * time.Second,
 	}

@@ -36,25 +36,28 @@ const _signedOutRoutes = {Routes.welcome, Routes.signIn, Routes.signUp, Routes.r
 /// - Signed out: the welcome flow only. A deep link opened meanwhile is kept
 ///   in [pending] and opened once the User is signed in.
 /// - Signed in with a display name not yet confirmed: the display name screen.
+///   A deep link opened meanwhile is also kept in [pending] until confirmed.
 /// - Signed in otherwise: anywhere but the signed-out flow.
 String? sessionRedirect(SessionController session, Uri uri, PendingLink pending) {
   final location = uri.path;
   final atSplash = location == Routes.splash;
+  final from = atSplash ? Uri.tryParse(uri.queryParameters['from'] ?? '') : null;
+  final target = from ?? uri;
   String? splash() => atSplash ? null : Uri(path: Routes.splash, queryParameters: {'from': uri.toString()}).toString();
   switch (session.status) {
     case SessionStatus.starting:
       return splash();
     case SessionStatus.signedOut:
-      pending.keep(atSplash ? Uri.tryParse(uri.queryParameters['from'] ?? '') ?? uri : uri);
+      pending.keep(target);
       return _signedOutRoutes.contains(location) ? null : Routes.welcome;
     case SessionStatus.signedIn:
       final user = session.user;
       if (user == null) return splash();
       if (!user.displayNameConfirmed) {
+        pending.keep(target);
         return location == Routes.onboardingName ? null : Routes.onboardingName;
       }
       if (atSplash) {
-        final from = Uri.tryParse(uri.queryParameters['from'] ?? '');
         final resumable = from != null && !_signedOutRoutes.contains(from.path) && from.path != Routes.splash;
         return resumable ? from.toString() : pending.location ?? Routes.home;
       }

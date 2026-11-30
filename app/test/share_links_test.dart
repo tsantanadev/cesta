@@ -239,6 +239,39 @@ void main() {
       expect(find.text('Bia Lima shared Barbecue with you'), findsOneWidget);
     });
 
+    testWidgets('opened before confirming a display name is kept through onboarding and restart', (tester) async {
+      final h = Harness(tester);
+      final link = biaSharesBarbecue(h);
+      await h.pumpApp();
+      await h.signUpWithEmail('ana@example.com', 'correct horse battery');
+      expect(find.text('What should we call you?'), findsOneWidget);
+
+      await h.openLink(link);
+      expect(find.text('What should we call you?'), findsOneWidget);
+
+      await h.pumpApp();
+      expect(find.text('What should we call you?'), findsOneWidget);
+
+      await h.tap(find.widgetWithText(CesButton, 'Continue'));
+
+      expect(find.text('Bia Lima shared Barbecue with you'), findsOneWidget);
+    });
+
+    testWidgets('opened on cold start before confirming a display name is kept through onboarding', (tester) async {
+      final h = Harness(tester);
+      final bia = h.existingUser(email: 'bia@example.com', password: 'x', displayName: 'Bia Lima');
+      final token = h.api.makeShareLink(h.api.addList(bia, name: 'Barbecue'));
+      final ana = h.auth.addIdentity(email: 'ana@example.com', password: 'x', name: 'Ana Souza', signedIn: true);
+      h.api.addUser(ana, displayName: 'Ana Souza', confirmed: false);
+
+      await h.pumpApp(initialLocation: '/join/$token');
+      expect(find.text('What should we call you?'), findsOneWidget);
+
+      await h.tap(find.widgetWithText(CesButton, 'Continue'));
+
+      expect(find.text('Bia Lima shared Barbecue with you'), findsOneWidget);
+    });
+
     testWidgets('opened by a Member goes straight to the List', (tester) async {
       final h = Harness(tester);
       final ana = h.signedIn();
@@ -251,6 +284,36 @@ void main() {
       expect(find.text('Join a list'), findsNothing);
       expect(find.text('Weekend feira'), findsOneWidget);
       expect(find.byTooltip('Share list'), findsOneWidget, reason: "on the List's own screen");
+    });
+
+    testWidgets('opened by a Member on cold start shows the List name and Owner controls', (tester) async {
+      final h = Harness(tester);
+      final ana = h.signedIn();
+      final listId = h.api.addList(ana, name: 'Weekend feira');
+      final token = h.api.makeShareLink(listId);
+
+      await h.pumpApp(initialLocation: '/join/$token');
+
+      expect(find.text('Join a list'), findsNothing);
+      expect(find.text('Weekend feira'), findsOneWidget);
+      expect(find.byTooltip('Share list'), findsOneWidget);
+    });
+
+    testWidgets('opened by a Member on cold start offers retry if loading Lists fails', (tester) async {
+      final h = Harness(tester);
+      final ana = h.signedIn();
+      final listId = h.api.addList(ana, name: 'Weekend feira');
+      final token = h.api.makeShareLink(listId);
+      h.api.listListsStatus = 429;
+
+      await h.pumpApp(initialLocation: '/join/$token');
+
+      expect(find.text('Too many attempts. Wait a moment and try again.'), findsOneWidget);
+      h.api.listListsStatus = null;
+      await h.tap(find.widgetWithText(CesButton, 'Try again'));
+
+      expect(find.text('Weekend feira'), findsOneWidget);
+      expect(find.byTooltip('Share list'), findsOneWidget);
     });
 
     for (final (name, stop, message) in [

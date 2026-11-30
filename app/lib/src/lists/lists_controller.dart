@@ -181,6 +181,15 @@ class ListsController extends ChangeNotifier {
   /// it shows on the Lists screen at once.
   Future<void> joined(ListSummary list) => _keep(list);
 
+  /// Makes sure List [listId] is in [lists], refreshing from the server if it
+  /// isn't loaded yet. Returns the failure if the List is still missing after
+  /// refreshing.
+  Future<ListFailure?> ensureLoaded(String listId) async {
+    if (_lists.any((l) => l.id == listId)) return null;
+    final failure = await refresh();
+    return _lists.any((l) => l.id == listId) ? null : failure;
+  }
+
   /// The Lists the User deleted and can still restore, newest deletion first.
   /// Null when they couldn't be loaded, with why.
   Future<(List<DeletedList>?, ListFailure?)> recentlyDeleted() async {
