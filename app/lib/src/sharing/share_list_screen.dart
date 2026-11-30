@@ -57,6 +57,11 @@ class _ShareListScreenState extends State<ShareListScreen> {
     });
   }
 
+  Future<void> _retry() async {
+    setState(() => _failure = null);
+    await _load();
+  }
+
   /// Runs [change] (turning the link on or off) and shows where the link stands after it.
   Future<void> _change(Future<SharingResult<LinkState>> Function(String listId) change) async {
     setState(() => _busy = true);
@@ -87,9 +92,11 @@ class _ShareListScreenState extends State<ShareListScreen> {
               padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
               children: [
                 CesCloseBar(title: l10n.shareTitle, onClose: () => context.pop()),
-                if (_failure case final failure? when link == null)
-                  CesMessage(tone: CesMessageTone.error, text: sharingFailureMessage(l10n, failure))
-                else if (link == null)
+                if (_failure case final failure? when link == null) ...[
+                  CesMessage(tone: CesMessageTone.error, text: sharingFailureMessage(l10n, failure)),
+                  const SizedBox(height: 16),
+                  CesButton(label: l10n.userLoadRetry, onPressed: () => unawaited(_retry())),
+                ] else if (link == null)
                   CesProgress(label: l10n.loading)
                 else ...[
                   _card(l10n, link, list?.name ?? ''),

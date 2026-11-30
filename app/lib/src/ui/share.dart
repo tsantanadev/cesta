@@ -53,60 +53,6 @@ class CesShareCard extends StatelessWidget {
   }
 }
 
-/// A row under Share list's card (Figma "Member" 4:553): a 36 dp round
-/// badge, the [label] with an optional muted [detail] under it, then a
-/// [trailing] widget.
-class CesPersonRow extends StatelessWidget {
-  const CesPersonRow({super.key, required this.icon, required this.label, this.detail, this.trailing});
-
-  final IconData icon;
-  final String label;
-  final String? detail;
-  final Widget? trailing;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(4, 10, 4, 10),
-      child: Row(
-        children: [
-          Container(
-            width: 36,
-            height: 36,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(color: scheme.surfaceContainerLowest, shape: BoxShape.circle),
-            child: Icon(icon, size: 18, color: scheme.onSurfaceVariant),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  label,
-                  style: TextStyle(
-                    fontFamily: CestaFonts.family,
-                    fontWeight: FontWeight.w600,
-                    fontSize: 16,
-                    color: scheme.onSurface,
-                  ),
-                ),
-                if (detail case final detail?)
-                  Text(
-                    detail,
-                    style: TextStyle(fontFamily: CestaFonts.family, fontSize: 13, color: scheme.onSurfaceVariant),
-                  ),
-              ],
-            ),
-          ),
-          ?trailing,
-        ],
-      ),
-    );
-  }
-}
-
 /// The Share QR code (Figma "Share QR code" 4:374): [data] as a QR code in
 /// Tinta on Banana, 176 dp square, with the basket in a Folha badge in the middle.
 class CesShareQrCode extends StatelessWidget {

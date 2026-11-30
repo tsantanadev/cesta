@@ -146,12 +146,7 @@ class _ShareLinkScreenState extends State<ShareLinkScreen> {
       actions: [
         if (failure case final failure? when _retryable(failure))
           CesMessage(tone: CesMessageTone.error, text: sharingFailureMessage(l10n, failure)),
-        CesButton(
-          label: l10n.shareLinkJoin,
-          icon: CesIcons.check,
-          busy: _joining,
-          onPressed: _joining ? null : () => unawaited(_join()),
-        ),
+        CesButton(label: l10n.shareLinkJoin, icon: CesIcons.check, busy: _joining, onPressed: () => unawaited(_join())),
         CesButton.outline(label: l10n.shareLinkNotNow, onPressed: _goToLists),
       ],
     );

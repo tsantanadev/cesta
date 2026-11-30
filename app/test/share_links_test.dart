@@ -140,6 +140,9 @@ void main() {
       await h.openShareList();
 
       expect(find.text("You're offline. Connect to the internet and try again."), findsOneWidget);
+      h.api.goOnline();
+      await h.tap(find.widgetWithText(CesButton, 'Try again'));
+      expect(turnOnLink, findsOneWidget);
     });
 
     testWidgets('an Editor has no Share list', (tester) async {
@@ -211,11 +214,26 @@ void main() {
     testWidgets('opened while signed out, goes through sign-in and then shows the landing', (tester) async {
       final h = Harness(tester);
       final link = biaSharesBarbecue(h);
-      h.existingUser(email: 'ana@example.com', password: 'correct horse battery', displayName: 'Ana Souza');
+      final ana = h.existingUser(email: 'ana@example.com', password: 'correct horse battery', displayName: 'Ana Souza');
       await h.pumpApp();
 
       await h.openLink(link);
       expect(find.text('Continue with email'), findsOneWidget);
+      await h.signInWithEmail('ana@example.com', 'correct horse battery');
+
+      expect(find.text('Bia Lima shared Barbecue with you'), findsOneWidget);
+      await h.tap(join);
+      expect(h.api.listNamesOf(ana), ['Barbecue']);
+    });
+
+    testWidgets('opened while signed out is still there after the app restarts', (tester) async {
+      final h = Harness(tester);
+      final link = biaSharesBarbecue(h);
+      h.existingUser(email: 'ana@example.com', password: 'correct horse battery', displayName: 'Ana Souza');
+      await h.pumpApp();
+      await h.openLink(link);
+
+      await h.pumpApp();
       await h.signInWithEmail('ana@example.com', 'correct horse battery');
 
       expect(find.text('Bia Lima shared Barbecue with you'), findsOneWidget);

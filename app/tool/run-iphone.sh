@@ -9,7 +9,7 @@
 # A free Personal Team can't sign universal links (Associated Domains), and the
 # build fails saying so. Then add this line to ios/Flutter/Signing.xcconfig:
 #   CESTA_ENTITLEMENTS =
-# Invitation links then open in Safari instead of the app; everything else works.
+# Share links then open in Safari instead of the app; everything else works.
 #
 # Usage: app/tool/run-iphone.sh [extra flutter run args]
 set -euo pipefail
