@@ -64,8 +64,10 @@ final class ShownItem {
     required this.details,
     required this.addedAt,
     required this.addedBy,
+    this.addedByFormerMember = false,
     this.checkedAt,
     this.checkedBy,
+    this.checkedByFormerMember = false,
   });
 
   final String id;
@@ -81,10 +83,16 @@ final class ShownItem {
   /// Who added it, as the server (or, before it confirms, this device) says.
   final Actor addedBy;
 
+  /// True when the server flagged [addedBy] as no longer a Member of the List.
+  final bool addedByFormerMember;
+
   /// When and by whom the Item was checked (it is In the basket); null while
   /// it is to buy.
   final DateTime? checkedAt;
   final Actor? checkedBy;
+
+  /// True when the server flagged [checkedBy] as no longer a Member of the List.
+  final bool checkedByFormerMember;
 
   bool get checked => checkedAt != null;
 
@@ -92,10 +100,10 @@ final class ShownItem {
   /// a field present in [fields] replaces the current value, and a present
   /// null clears it.
   ShownItem _updated(ItemFields fields, {required DateTime at, required Actor by}) {
-    final (checkedAt, checkedBy) = switch (fields.checked) {
-      true => (at, by),
-      false => (null, null),
-      null => (this.checkedAt, this.checkedBy),
+    final (checkedAt, checkedBy, checkedByFormerMember) = switch (fields.checked) {
+      true => (at, by, false),
+      false => (null, null, false),
+      null => (this.checkedAt, this.checkedBy, this.checkedByFormerMember),
     };
     return ShownItem(
       id: id,
@@ -103,8 +111,10 @@ final class ShownItem {
       details: details._updated(fields),
       addedAt: addedAt,
       addedBy: addedBy,
+      addedByFormerMember: addedByFormerMember,
       checkedAt: checkedAt,
       checkedBy: checkedBy,
+      checkedByFormerMember: checkedByFormerMember,
     );
   }
 }
@@ -343,6 +353,8 @@ ShownItem _fromRow(SyncedItem r) => ShownItem(
   ),
   addedAt: DateTime.fromMicrosecondsSinceEpoch(r.addedAtMicros, isUtc: true),
   addedBy: (id: r.addedById, displayName: r.addedByName),
+  addedByFormerMember: r.addedByFormerMember,
   checkedAt: r.checkedAtMicros == null ? null : DateTime.fromMicrosecondsSinceEpoch(r.checkedAtMicros!, isUtc: true),
   checkedBy: r.checkedById == null ? null : (id: r.checkedById!, displayName: r.checkedByName ?? ''),
+  checkedByFormerMember: r.checkedByFormerMember,
 );

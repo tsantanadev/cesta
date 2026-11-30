@@ -637,4 +637,18 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get shareGoToLists => 'Ir para suas listas';
+
+  @override
+  String listRemovedFrom(String name) {
+    return 'Você foi removido de “$name”.';
+  }
+
+  @override
+  String get listRemovedFromGeneric => 'Você foi removido de uma lista.';
+
+  @override
+  String get formerMember => 'ex-membro';
+
+  @override
+  String get listCheckedByFormerMember => 'Ex-membro';
 }

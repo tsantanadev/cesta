@@ -1165,6 +1165,30 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Go to your lists'**
   String get shareGoToLists;
+
+  /// Toast (Figma 19): the Owner removed the User from this List.
+  ///
+  /// In en, this message translates to:
+  /// **'You were removed from “{name}”.'**
+  String listRemovedFrom(String name);
+
+  /// Toast (Figma 19): the Owner removed the User from a List whose name is not cached on the device.
+  ///
+  /// In en, this message translates to:
+  /// **'You were removed from a list.'**
+  String get listRemovedFromGeneric;
+
+  /// Shown instead of a display name inside 'Added by ...' / 'Checked by ...' when that User is no longer a Member of the List.
+  ///
+  /// In en, this message translates to:
+  /// **'former member'**
+  String get formerMember;
+
+  /// Who checked an Item In the basket when that User is no longer a Member of the List.
+  ///
+  /// In en, this message translates to:
+  /// **'Former member'**
+  String get listCheckedByFormerMember;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

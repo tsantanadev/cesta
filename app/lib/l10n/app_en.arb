@@ -357,5 +357,13 @@
   "shareLinkNotFound": "This link doesn't belong to any list. Check that you copied all of it.",
   "@shareLinkNotFound": {"description": "16b: no List has this link."},
   "shareGoToLists": "Go to your lists",
-  "@shareGoToLists": {"description": "Leaves a stopped Share link for the Lists screen (16b)."}
+  "@shareGoToLists": {"description": "Leaves a stopped Share link for the Lists screen (16b)."},
+  "listRemovedFrom": "You were removed from “{name}”.",
+  "@listRemovedFrom": {"description": "Toast (Figma 19): the Owner removed the User from this List.", "placeholders": {"name": {"type": "String"}}},
+  "listRemovedFromGeneric": "You were removed from a list.",
+  "@listRemovedFromGeneric": {"description": "Toast (Figma 19): the Owner removed the User from a List whose name is not cached on the device."},
+  "formerMember": "former member",
+  "@formerMember": {"description": "Shown instead of a display name inside 'Added by ...' / 'Checked by ...' when that User is no longer a Member of the List."},
+  "listCheckedByFormerMember": "Former member",
+  "@listCheckedByFormerMember": {"description": "Who checked an Item In the basket when that User is no longer a Member of the List."}
 }
