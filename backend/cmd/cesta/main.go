@@ -209,19 +209,23 @@ func serve(ctx context.Context, logger *slog.Logger) error {
 		return err
 	}
 
+	handler, err := app.New(app.Deps{
+		DB:                pool,
+		Logger:            logger,
+		TokenVerifier:     firebase.NewVerifier(projectID),
+		TrustedProxyHops:  hops,
+		RateLimits:        limits,
+		PublicHost:        publicHost,
+		MaxListsPerUser:   maxLists,
+		MaxItemsPerList:   maxItems,
+		MaxMembersPerList: maxMembers,
+	})
+	if err != nil {
+		return err
+	}
 	srv := &http.Server{
-		Addr: net.JoinHostPort("", port),
-		Handler: app.New(app.Deps{
-			DB:                pool,
-			Logger:            logger,
-			TokenVerifier:     firebase.NewVerifier(projectID),
-			TrustedProxyHops:  hops,
-			RateLimits:        limits,
-			PublicHost:        publicHost,
-			MaxListsPerUser:   maxLists,
-			MaxItemsPerList:   maxItems,
-			MaxMembersPerList: maxMembers,
-		}),
+		Addr:              net.JoinHostPort("", port),
+		Handler:           handler,
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 

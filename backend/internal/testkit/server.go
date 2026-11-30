@@ -109,7 +109,11 @@ func NewServer(t testing.TB, opts ...Option) *Server {
 		opt(&deps)
 	}
 	s.deps = deps
-	hs := httptest.NewServer(app.New(deps))
+	handler, err := app.New(deps)
+	if err != nil {
+		t.Fatalf("testkit: start backend: %v", err)
+	}
+	hs := httptest.NewServer(handler)
 	t.Cleanup(hs.Close)
 	s.URL = hs.URL
 	return s
