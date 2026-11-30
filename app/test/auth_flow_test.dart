@@ -290,7 +290,7 @@ void main() {
 
       await h.openUserMenu();
       expect(find.text('Ana Souza'), findsOneWidget);
-      await tester.tap(find.text('Change display name'));
+      await tester.tap(find.text('Edit'));
       await tester.pumpAndSettle();
       await tester.enterText(field('Display name'), 'Aninha');
       await tester.tap(find.widgetWithText(CesButton, 'Save'));

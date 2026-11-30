@@ -40,45 +40,7 @@ class _ListsScreenState extends State<ListsScreen> {
     showCesToast(context, message: listFailureMessage(AppLocalizations.of(context), failure));
   }
 
-  void _openUserMenu() {
-    final l10n = AppLocalizations.of(context);
-    final user = widget.session.user;
-    unawaited(
-      showCesSheet(
-        context,
-        title: user?.displayName,
-        subtitle: user?.email,
-        closeTooltip: l10n.sheetClose,
-        items: [
-          CesSheetItem(
-            icon: CesIcons.recentlyDeleted,
-            label: l10n.listsRecentlyDeleted,
-            onTap: () => unawaited(_openRecentlyDeleted()),
-          ),
-          CesSheetItem(
-            icon: CesIcons.edit,
-            label: l10n.userMenuChangeDisplayName,
-            onTap: () => unawaited(context.push(Routes.changeDisplayName)),
-          ),
-          CesSheetItem(
-            icon: CesIcons.server,
-            label: l10n.userMenuServerStatus,
-            onTap: () => unawaited(context.push(Routes.serverStatus)),
-          ),
-          CesSheetItem(
-            icon: CesIcons.signOut,
-            label: l10n.userMenuSignOut,
-            onTap: () => unawaited(widget.session.signOut()),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Future<void> _openRecentlyDeleted() async {
-    await context.push(Routes.recentlyDeleted);
-    await _refresh(); // pick up Lists restored there
-  }
+  void _openAccount() => unawaited(context.push(Routes.account));
 
   void _create() {
     final l10n = AppLocalizations.of(context);
@@ -151,19 +113,6 @@ class _ListsScreenState extends State<ListsScreen> {
     showCesToast(context, message: listFailureMessage(AppLocalizations.of(context), failure));
   }
 
-  String _subtitle(AppLocalizations l10n, ListSummary list, String? myId) {
-    if (list.memberCount <= 1) return l10n.listsOnlyYou;
-    final otherCount = list.memberCount - 1;
-    final others = [
-      for (final m in list.members)
-        if (m.id != myId) m.displayName,
-    ];
-    if (otherCount == 1 && others.length == 1) return l10n.listsSharedWithOne(others[0]);
-    if (otherCount == 2 && others.length == 2) return l10n.listsSharedWithTwo(others[0], others[1]);
-    if (others.isEmpty && list.role == Role.editor) return l10n.listsSharedWithYou;
-    return l10n.listsSharedWithPeople(otherCount);
-  }
-
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
@@ -177,8 +126,8 @@ class _ListsScreenState extends State<ListsScreen> {
           actions: [
             CesAvatarButton(
               initials: initialsOf(widget.session.user?.displayName ?? ''),
-              tooltip: l10n.userMenu,
-              onPressed: _openUserMenu,
+              tooltip: l10n.accountTitle,
+              onPressed: _openAccount,
             ),
           ],
           empty: _lists.loaded
@@ -189,7 +138,7 @@ class _ListsScreenState extends State<ListsScreen> {
               CesListCard(
                 key: ValueKey(list.id),
                 name: list.name,
-                subtitle: _subtitle(l10n, list, myId),
+                subtitle: listSharingSummary(l10n, list, myId),
                 footer: list.members.isNotEmpty
                     ? CesAvatarStack(
                         names: [for (final m in list.members) m.displayName],

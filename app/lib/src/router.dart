@@ -1,5 +1,7 @@
 import 'package:go_router/go_router.dart';
 
+import 'account/account_screen.dart';
+import 'account/privacy_policy_screen.dart';
 import 'api/generated/cesta_api.dart';
 import 'auth/auth_gateway.dart';
 import 'db/app_database.dart';
@@ -159,6 +161,11 @@ GoRouter buildRouter({
         return ShareLinkScreen(token: state.pathParameters['token']!, lists: lists, sharing: sharing);
       },
     ),
+    GoRoute(
+      path: Routes.account,
+      builder: (_, _) => AccountScreen(session: session, lists: lists),
+    ),
+    GoRoute(path: Routes.privacyPolicy, builder: (_, _) => const PrivacyPolicyScreen()),
     GoRoute(
       path: Routes.changeDisplayName,
       builder: (_, _) => DisplayNameScreen(session: session, onboarding: false),
