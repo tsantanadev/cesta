@@ -659,6 +659,14 @@ class AppLocalizationsEn extends AppLocalizations {
   String get listRemovedFromGeneric => 'You were removed from a list.';
 
   @override
+  String listDeletedByOwner(String name) {
+    return '“$name” was deleted by its owner.';
+  }
+
+  @override
+  String get listDeletedByOwnerGeneric => 'A list was deleted by its owner.';
+
+  @override
   String get formerMember => 'former member';
 
   @override

@@ -98,6 +98,46 @@ class ApiClient {
     };
   }
 
+  /// Delete the signed-in User and their owned Lists
+  ///
+  /// Permanently deletes the signed-in User, their personal data, and every List they own (for all Members). Items and Item history the User added, checked or cleared on Lists owned by other Users stay on those Lists attributed to a former Member with no display name.
+  Future<DeleteMeResult> deleteMe({
+    Map<String, Object?> extra = const {
+      "openapi.servers": [
+        {"url": "http://localhost:8080"},
+      ],
+      "openapi.security": [
+        {"firebaseIdToken": []},
+      ],
+      "openapi.securitySchemes": {
+        "firebaseIdToken": {
+          "type": "http",
+          "scheme": "bearer",
+          "bearerFormat": "JWT",
+          "description": "A Firebase ID token for the signed-in User.",
+        },
+      },
+    },
+    CancelToken? cancelToken,
+    Options? options,
+  }) async {
+    final _options = (options ?? Options()).copyWith(
+      method: "DELETE",
+      responseType: ResponseType.json,
+      extra: {...?options?.extra, ...extra},
+      headers: {...?options?.headers, 'Accept': "application/json"},
+      validateStatus: (status) => status != null && (status == 204 || status == 401 || status == 429 || status == 500),
+    );
+    final response = await _transport.request<dynamic>("/api/me", options: _options, cancelToken: cancelToken);
+    return switch (response.statusCode) {
+      204 => DeleteMe204(),
+      401 => DeleteMe401(models.ApiError.fromJson(response.data as Map<String, Object?>)),
+      429 => DeleteMe429(models.ApiError.fromJson(response.data as Map<String, Object?>)),
+      500 => DeleteMe500(models.ApiError.fromJson(response.data as Map<String, Object?>)),
+      _ => throw StateError('Unexpected response status: ${response.statusCode}'),
+    };
+  }
+
   /// Set the signed-in User's display name
   Future<UpdateMeResult> updateMe({
     Map<String, Object?> extra = const {

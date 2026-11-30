@@ -50,6 +50,17 @@ class FakeAuthGateway implements AuthGateway {
     return identity;
   }
 
+  /// Removes [uid] from the identity provider (as the backend does on account
+  /// deletion). Does not clear the phone's cached session until [signOut] runs.
+  void removeIdentity(String uid) => _identities.removeWhere((_, identity) => identity.uid == uid);
+
+  /// Whether [email] still has an account at the identity provider.
+  bool hasIdentity(String email) => _identities.containsKey(email);
+
+  /// When true, [signOut] throws, simulating an identity provider error after
+  /// the backend already deleted the User.
+  bool failSignOut = false;
+
   @override
   Stream<AuthSession?> sessionChanges() async* {
     yield _session(_current);
@@ -91,6 +102,7 @@ class FakeAuthGateway implements AuthGateway {
 
   @override
   Future<void> signOut() async {
+    if (failSignOut) throw StateError('FakeAuthGateway.signOut failed');
     _current = null;
     _changes.add(null);
   }

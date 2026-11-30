@@ -54,6 +54,30 @@ final class GetMe429 implements GetMeResult {
   final models.ApiError value;
 }
 
+sealed class DeleteMeResult {}
+
+final class DeleteMe204 implements DeleteMeResult {
+  const DeleteMe204();
+}
+
+final class DeleteMe401 implements DeleteMeResult {
+  const DeleteMe401(this.value);
+
+  final models.ApiError value;
+}
+
+final class DeleteMe429 implements DeleteMeResult {
+  const DeleteMe429(this.value);
+
+  final models.ApiError value;
+}
+
+final class DeleteMe500 implements DeleteMeResult {
+  const DeleteMe500(this.value);
+
+  final models.ApiError value;
+}
+
 sealed class UpdateMeResult {}
 
 final class UpdateMe200 implements UpdateMeResult {
