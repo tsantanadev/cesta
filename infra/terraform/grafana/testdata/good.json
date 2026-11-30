@@ -22,6 +22,17 @@
       "type": "timeseries",
       "title": "Requests/s",
       "datasource": { "type": "prometheus", "uid": "${prom}" },
+      "fieldConfig": {
+        "defaults": {
+          "links": [
+            {
+              "title": "Traces for this route",
+              "url": "/explore?schemaVersion=1&panes={\"a\":{\"datasource\":\"${tempo}\",\"queries\":[{\"refId\":\"A\",\"datasource\":{\"type\":\"tempo\",\"uid\":\"${tempo}\"},\"queryType\":\"traceql\",\"query\":\"{resource.deployment.environment.name=\\\"${env}\\\"%26%26span.http.route=\\\"${__field.labels.http_route}\\\"}\"}],\"range\":{\"from\":\"${__from}\",\"to\":\"${__to}\"}}}"
+            }
+          ]
+        },
+        "overrides": []
+      },
       "targets": [
         {
           "datasource": { "type": "prometheus", "uid": "${prom}" },

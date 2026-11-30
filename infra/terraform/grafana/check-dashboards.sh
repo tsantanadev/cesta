@@ -79,13 +79,31 @@ def exprs_use_bounded_labels:
   | select($e | test("\\b\($label)\\b"))
   | "unbounded label \($label) in expr: \($e)";
 
+# Links that open Explore (e.g. a table row -> its traces in Tempo).
+def explore_links: [.. | objects | .url? | strings | select(test("/explore\\b"))] | unique[];
+
+def explore_links_filter_env:
+  explore_links
+  | select(normalise_vars | test("deployment[._]environment[._]name\\W*=~?\\W*\\$env\\b") | not)
+  | "Explore link must filter deployment.environment.name by $env: \(.)";
+
+# The pane state in an Explore URL names its data source as "datasource":"<uid>"
+# or "uid":"<uid>".
+def explore_links_use_datasource_vars:
+  [explore_links | scan("\"(?:datasource|uid)\"\\s*:\\s*\"([^\"]*)\"")[0]
+   | select(IN(allowed_uids[]) | not)]
+  | unique[]
+  | "hard-coded data-source uid \(tojson) in link: use ${prom} or ${tempo}";
+
 require_datasource_var("prom"; "prometheus"),
 require_datasource_var("tempo"; "tempo"),
 require_env_var,
 no_hardcoded_datasources,
 no_export_cruft,
 exprs_filter_env,
-exprs_use_bounded_labels
+exprs_use_bounded_labels,
+explore_links_filter_env,
+explore_links_use_datasource_vars
 JQ
 
 status=0
