@@ -84,7 +84,7 @@ def explore_links: [.. | objects | .url? | strings | select(test("/explore\\b"))
 
 def explore_links_filter_env:
   explore_links
-  | select(normalise_vars | test("deployment[._]environment[._]name\\W*=~?\\W*\\$env\\b") | not)
+  | select(normalise_vars | test("deployment[._]environment[._]name\\s*=~?[\\s\\\\\"]*\\$env\\b") | not)
   | "Explore link must filter deployment.environment.name by $env: \(.)";
 
 # The pane state in an Explore URL names its data source as "datasource":"<uid>"
