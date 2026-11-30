@@ -31,10 +31,11 @@ var (
 
 // ObserveDBPool exports the state of pool, read from pool.Stat() each time mp collects:
 //
-//   - db.client.connection.count: open connections by db.client.connection.state (used | idle)
+//   - db.client.connection.count: open connections by db.client.connection.state (used | idle);
+//     a connection still being opened counts as used, since an acquire is already waiting on it
 //   - db.client.connection.max: the most connections the pool may open
-//   - db.client.connection.acquire_wait_time: total seconds callers waited for a
-//     connection because the pool had none free (its rate is the saturation signal)
+//   - db.client.connection.acquire_wait_time: total seconds acquires spent with no idle
+//     connection to take, whether blocked until one was released or opening a new one
 //
 // Every data point carries db.client.connection.pool.name="app".
 //
@@ -42,6 +43,8 @@ var (
 // not a semconv metric: semconv's db.client.connection.wait_time is a histogram of
 // individual waits, which pgx does not expose, so this is a cumulative (monotonic)
 // counter of pgx's EmptyAcquireWaitTime instead; query its rate, not its value.
+// pgx does not separate blocking from dialing, so the rate also rises on cold starts and
+// connection churn: read it as saturation only while count (used) is at max.
 //
 // Pass otel.GetMeterProvider(): when export is off it is a no-op and the pool is never read.
 func ObserveDBPool(mp metric.MeterProvider, pool *pgxpool.Pool) error {
@@ -54,14 +57,14 @@ func ObserveDBPool(mp metric.MeterProvider, pool *pgxpool.Pool) error {
 		metric.WithDescription("The most connections the pool may open."))
 	wait, errWait := m.Float64ObservableCounter(metricConnWaitTime,
 		metric.WithUnit("s"),
-		metric.WithDescription("Total time spent waiting for a connection because the pool had none free."))
+		metric.WithDescription("Total time acquires spent with no idle connection, blocked or opening a new one."))
 	if err := errors.Join(errUsage, errMax, errWait); err != nil {
 		return fmt.Errorf("telemetry: db pool instruments: %w", err)
 	}
 
 	_, err := m.RegisterCallback(func(_ context.Context, o metric.Observer) error {
 		s := pool.Stat()
-		o.ObserveInt64(usage, int64(s.AcquiredConns()), connStateUsed)
+		o.ObserveInt64(usage, int64(s.AcquiredConns()+s.ConstructingConns()), connStateUsed)
 		o.ObserveInt64(usage, int64(s.IdleConns()), connStateIdle)
 		o.ObserveInt64(maxConns, int64(s.MaxConns()), connPool)
 		o.ObserveFloat64(wait, s.EmptyAcquireWaitTime().Seconds(), connPool)

@@ -121,6 +121,11 @@ func TestDBPoolMetricsReportTimeSpentWaitingForAFreeConnection(t *testing.T) {
 		}
 		all = append(all, c)
 	}
+	// Opening those 4 connections already counts as waiting; measure only the blocked acquire.
+	before := sum[float64](t, collect(t, reader), telemetry.MetricConnWaitTime, true)
+	if len(before.DataPoints) != 1 {
+		t.Fatalf("%s = %+v, want one data point", telemetry.MetricConnWaitTime, before)
+	}
 	waited := make(chan error)
 	go func() {
 		c, err := pool.Acquire(ctx)
@@ -143,8 +148,8 @@ func TestDBPoolMetricsReportTimeSpentWaitingForAFreeConnection(t *testing.T) {
 	if len(wait.DataPoints) != 1 {
 		t.Fatalf("%s = %+v, want one data point", telemetry.MetricConnWaitTime, wait)
 	}
-	if got := wait.DataPoints[0].Value; got < 0.04 {
-		t.Errorf("%s = %vs, want at least the ~0.05s the acquire waited", telemetry.MetricConnWaitTime, got)
+	if got := wait.DataPoints[0].Value - before.DataPoints[0].Value; got < 0.04 {
+		t.Errorf("%s rose by %vs, want at least the ~0.05s the acquire waited", telemetry.MetricConnWaitTime, got)
 	}
 }
 

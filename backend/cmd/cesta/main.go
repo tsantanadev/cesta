@@ -188,19 +188,23 @@ func serve(ctx context.Context, logger *slog.Logger) error {
 	if err != nil {
 		return err
 	}
-	defer func() {
+	stopTelemetry := func() {
 		ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 		defer cancel()
 		if err := shutdownTelemetry(ctx); err != nil {
 			logger.Warn("telemetry shutdown", slog.String("error", err.Error()))
 		}
-	}()
+	}
 
 	pool, err := db.Open(ctx, url)
 	if err != nil {
+		stopTelemetry()
 		return err
 	}
 	defer pool.Close()
+	// Deferred after pool.Close so it runs before it: the final metric collection that
+	// shutdown flushes must read the pool while it is still open.
+	defer stopTelemetry()
 	if err := telemetry.ObserveDBPool(otel.GetMeterProvider(), pool); err != nil {
 		return err
 	}
