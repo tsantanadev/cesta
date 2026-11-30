@@ -67,7 +67,7 @@ def env_filtered:
   normalise_vars
   | [scan("\\{[^{}]*\\}")] as $selectors
   | ($selectors | length) > 0
-    and all($selectors[]; test("deployment_environment_name\\s*=~?\\s*\"\\$env\""));
+    and all($selectors[]; test("\\bdeployment_environment_name\\s*=~?\\s*\"\\$env\""));
 
 def exprs_filter_env:
   exprs | select(env_filtered | not)
