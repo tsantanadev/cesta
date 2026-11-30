@@ -16,6 +16,14 @@
       {
         "source": "/join/**",
         "destination": "/join.html"
+      },
+      {
+        "source": "/privacy",
+        "destination": "/privacy.html"
+      },
+      {
+        "source": "/privacy/",
+        "destination": "/privacy.html"
       }
     ],
     "headers": [
