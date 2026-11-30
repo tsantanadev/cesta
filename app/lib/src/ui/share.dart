@@ -98,30 +98,48 @@ class CesShareQrCode extends StatelessWidget {
   }
 }
 
-/// A round 36 dp avatar with a person's [initials] (Figma "Avatar" 3:62).
+/// Fill and ink colours for a Member avatar at [index] in display order
+/// (Owner at 0 on Banana, then alternating Editor fills in light and dark modes).
+(Color, Color) _avatarColors(BuildContext context, int index) {
+  final scheme = Theme.of(context).colorScheme;
+  final palette = context.palette;
+  if (index == 0) return (palette.toBuy, palette.onToBuy);
+  final dark = scheme.brightness == Brightness.dark;
+  return index.isOdd
+      ? (dark ? (scheme.primary, scheme.onPrimary) : (scheme.onSurface, scheme.surfaceContainerLowest))
+      : (dark ? (scheme.onSurface, scheme.surface) : (scheme.primary, scheme.onPrimary));
+}
+
+/// A round avatar with a person's [initials] (Figma "Avatar" 3:62).
 class CesAvatar extends StatelessWidget {
-  const CesAvatar({super.key, required this.initials});
+  const CesAvatar({super.key, required this.initials, this.size = 36, this.colorIndex = 0, this.borderColor});
 
   final String initials;
+  final double size;
+
+  /// Position in the Member list (0 = Owner on Banana, then contrasting colours).
+  final int colorIndex;
+
+  /// Optional 2 dp ring colour to separate overlapping avatars cleanly.
+  final Color? borderColor;
 
   @override
   Widget build(BuildContext context) {
-    final palette = context.palette;
+    final (fill, ink) = _avatarColors(context, colorIndex);
     return ExcludeSemantics(
       child: Container(
-        width: 36,
-        height: 36,
+        width: size,
+        height: size,
         alignment: Alignment.center,
-        decoration: BoxDecoration(color: palette.toBuy, shape: BoxShape.circle),
+        decoration: BoxDecoration(
+          color: fill,
+          shape: BoxShape.circle,
+          border: borderColor == null ? null : Border.all(color: borderColor!, width: 2),
+        ),
         child: Text(
           initials,
           textScaler: TextScaler.noScaling,
-          style: TextStyle(
-            fontFamily: CestaFonts.family,
-            fontWeight: FontWeight.w700,
-            fontSize: 12,
-            color: palette.onToBuy,
-          ),
+          style: TextStyle(fontFamily: CestaFonts.family, fontWeight: FontWeight.w700, fontSize: 12, color: ink),
         ),
       ),
     );

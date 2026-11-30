@@ -48,16 +48,17 @@ void main() {
   testWidgets('shows owned and shared Lists, with what is left to buy', (tester) async {
     final h = Harness(tester);
     final ana = h.signedIn();
+    final bia = h.existingUser(email: 'bia@example.com', password: 'x', displayName: 'Bia');
     h.api.addList(ana, name: 'Pharmacy', uncheckedItemCount: 2);
     h.api.addList(ana, name: 'Barbecue on Saturday', uncheckedItemCount: 14, otherMembers: 5);
-    h.api.addListSharedWith(ana, name: 'Weekend feira', uncheckedItemCount: 9);
+    h.api.addList(bia, name: 'Weekend feira', uncheckedItemCount: 9, sharedWith: [ana]);
     h.api.addList(ana, name: 'Home basics');
 
     await h.pumpApp();
 
     expect(find.text('Only you'), findsNWidgets(2));
     expect(find.text('Shared with 5 people'), findsOneWidget);
-    expect(find.text('Shared with you'), findsOneWidget);
+    expect(find.text('Shared with Bia'), findsOneWidget);
     expect(find.bySemanticsLabel(RegExp('14 to buy')), findsOneWidget);
     expect(find.bySemanticsLabel(RegExp('9 to buy')), findsOneWidget);
     expect(find.bySemanticsLabel(RegExp('Nothing to buy')), findsOneWidget);
@@ -205,12 +206,13 @@ void main() {
   testWidgets('the Lists screen is in Brazilian Portuguese on a Portuguese phone', (tester) async {
     final h = Harness(tester);
     final ana = h.signedIn();
-    h.api.addList(ana, name: 'Feira', uncheckedItemCount: 3, otherMembers: 1);
+    final rui = h.existingUser(email: 'rui@example.com', password: 'x', displayName: 'Rui');
+    h.api.addList(ana, name: 'Feira', uncheckedItemCount: 3, sharedWith: [rui]);
 
     await h.pumpApp(locale: brazilianPortuguese);
 
     expect(find.text('Suas listas'), findsOneWidget);
-    expect(find.text('Compartilhada com 1 pessoa'), findsOneWidget);
+    expect(find.text('Compartilhada com Rui'), findsOneWidget);
     expect(find.text('a comprar'), findsOneWidget);
     expect(find.text('Nova lista'), findsOneWidget);
   });

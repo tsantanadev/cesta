@@ -151,56 +151,73 @@ class _ListsScreenState extends State<ListsScreen> {
     showCesToast(context, message: listFailureMessage(AppLocalizations.of(context), failure));
   }
 
-  String _subtitle(AppLocalizations l10n, ListSummary list) => switch (list.role) {
-    Role.editor => l10n.listsSharedWithYou,
-    Role.owner when list.memberCount > 1 => l10n.listsSharedWithPeople(list.memberCount - 1),
-    Role.owner => l10n.listsOnlyYou,
-  };
+  String _subtitle(AppLocalizations l10n, ListSummary list, String? myId) {
+    if (list.memberCount <= 1) return l10n.listsOnlyYou;
+    final otherCount = list.memberCount - 1;
+    final others = [
+      for (final m in list.members)
+        if (m.id != myId) m.displayName,
+    ];
+    if (otherCount == 1 && others.length == 1) return l10n.listsSharedWithOne(others[0]);
+    if (otherCount == 2 && others.length == 2) return l10n.listsSharedWithTwo(others[0], others[1]);
+    if (others.isEmpty && list.role == Role.editor) return l10n.listsSharedWithYou;
+    return l10n.listsSharedWithPeople(otherCount);
+  }
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     return ListenableBuilder(
       listenable: Listenable.merge([_lists, widget.session]),
-      builder: (context, _) => CesHomeScaffold(
-        brand: l10n.appTitle,
-        title: l10n.listsTitle,
-        actions: [
-          CesAvatarButton(
-            initials: initialsOf(widget.session.user?.displayName ?? ''),
-            tooltip: l10n.userMenu,
-            onPressed: _openUserMenu,
-          ),
-        ],
-        empty: _lists.loaded
-            ? CesEmptyState(icon: CesIcons.basket, title: l10n.listsEmptyTitle, body: l10n.listsEmptyBody)
-            : const SizedBox.shrink(),
-        items: [
-          for (final list in _lists.lists)
-            CesListCard(
-              key: ValueKey(list.id),
-              name: list.name,
-              subtitle: _subtitle(l10n, list),
-              onTap: () => unawaited(context.push(Routes.list(list.id))),
-              action: list.role == Role.owner
-                  ? CesIconButton(
-                      icon: CesIcons.more,
-                      tooltip: l10n.listsOptions(list.name),
-                      compact: true,
-                      onPressed: () => _openOptions(list),
-                    )
-                  : null,
-              trailing: [
-                CesCountSign(
-                  count: list.uncheckedItemCount,
-                  caption: l10n.listsToBuy,
-                  nothingLabel: l10n.listsNothingToBuy,
-                ),
-              ],
+      builder: (context, _) {
+        final myId = widget.session.user?.id;
+        return CesHomeScaffold(
+          brand: l10n.appTitle,
+          title: l10n.listsTitle,
+          actions: [
+            CesAvatarButton(
+              initials: initialsOf(widget.session.user?.displayName ?? ''),
+              tooltip: l10n.userMenu,
+              onPressed: _openUserMenu,
             ),
-        ],
-        floatingAction: CesFab(label: l10n.listsNew, icon: CesIcons.plus, onPressed: _create),
-      ),
+          ],
+          empty: _lists.loaded
+              ? CesEmptyState(icon: CesIcons.basket, title: l10n.listsEmptyTitle, body: l10n.listsEmptyBody)
+              : const SizedBox.shrink(),
+          items: [
+            for (final list in _lists.lists)
+              CesListCard(
+                key: ValueKey(list.id),
+                name: list.name,
+                subtitle: _subtitle(l10n, list, myId),
+                footer: list.members.isNotEmpty
+                    ? CesAvatarStack(
+                        names: [for (final m in list.members) m.displayName],
+                        totalCount: list.memberCount,
+                        onCard: true,
+                      )
+                    : null,
+                onTap: () => unawaited(context.push(Routes.list(list.id))),
+                action: list.role == Role.owner
+                    ? CesIconButton(
+                        icon: CesIcons.more,
+                        tooltip: l10n.listsOptions(list.name),
+                        compact: true,
+                        onPressed: () => _openOptions(list),
+                      )
+                    : null,
+                trailing: [
+                  CesCountSign(
+                    count: list.uncheckedItemCount,
+                    caption: l10n.listsToBuy,
+                    nothingLabel: l10n.listsNothingToBuy,
+                  ),
+                ],
+              ),
+          ],
+          floatingAction: CesFab(label: l10n.listsNew, icon: CesIcons.plus, onPressed: _create),
+        );
+      },
     );
   }
 }

@@ -131,6 +131,9 @@ class FakeApiClient implements ApiClient {
   /// When set (401 or 429), loading the User's Lists answers with this status.
   int? listListsStatus;
 
+  /// When true, loading a List's Members answers 429, whatever else works.
+  bool listMembersRateLimited = false;
+
   /// Every List the fake backend knows, deleted or not, in creation order.
   final _lists = <String, _FakeList>{};
   int _nextListId = 1;
@@ -138,7 +141,7 @@ class FakeApiClient implements ApiClient {
   /// Names of the Lists [identity] is a Member of and that aren't deleted.
   List<String> listNamesOf(FakeIdentity identity) => [
     for (final l in _lists.values)
-      if (l.deletedAt == null && l.members.contains(identity.uid)) l.name,
+      if (l.deletedAt == null && l.isMember(identity.uid)) l.name,
   ];
 
   /// Stores a List owned by [owner], as if created earlier. [sharedWith] adds
@@ -152,12 +155,21 @@ class FakeApiClient implements ApiClient {
     Duration? deletedAgo,
   }) {
     final id = '00000000-0000-4000-8000-${(_nextListId++).toString().padLeft(12, '0')}';
+    final createdAt = DateTime.now().toUtc();
+    final members = <String, DateTime>{owner.uid: createdAt};
+    var order = 1;
+    for (final e in sharedWith) {
+      members.putIfAbsent(e.uid, () => createdAt.add(Duration(seconds: order++)));
+    }
+    for (var i = 0; i < otherMembers; i++) {
+      members['other-$id-$i'] = createdAt.add(Duration(seconds: order++));
+    }
     _lists[id] = _FakeList(
       id: id,
       ownerUid: owner.uid,
       name: name,
-      createdAt: DateTime.now().toUtc(),
-      members: {owner.uid, for (final e in sharedWith) e.uid, for (var i = 0; i < otherMembers; i++) 'other-$id-$i'},
+      createdAt: createdAt,
+      members: members,
       uncheckedItemCount: uncheckedItemCount,
       deletedAt: deletedAgo == null ? null : DateTime.now().toUtc().subtract(deletedAgo),
     );
@@ -180,7 +192,69 @@ class FakeApiClient implements ApiClient {
     ..deletedAt = DateTime.now().toUtc()
     ..deletedSeq = ++_changeSeq;
 
+  /// The Owner removes [member] from List [listId] behind the app's back.
+  void removeMemberNow(String listId, FakeIdentity member) {
+    final l = _lists[listId]!;
+    if (l.members.containsKey(member.uid)) _endMembership(l, member.uid, TombstoneReason.removed);
+  }
+
+  /// [member] joins List [listId] as an Editor behind the app's back, as
+  /// through a Share link on their phone.
+  void joinListNow(String listId, FakeIdentity member) {
+    final l = _lists[listId]!;
+    if (l.isMember(member.uid)) return;
+    l.endedMembers.remove(member.uid);
+    l.members[member.uid] = DateTime.now().toUtc();
+    l.memberJoinedSeq[member.uid] = ++_changeSeq;
+    _renumberMentions(l.id, member.uid);
+  }
+
+  /// [member] leaves List [listId] behind the app's back (e.g. from another phone).
+  void leaveListNow(String listId, FakeIdentity member) {
+    final l = _lists[listId]!;
+    if (l.members.containsKey(member.uid)) _endMembership(l, member.uid, TombstoneReason.left);
+  }
+
+  /// Ends [uid]'s membership of [l] for [reason], as the backend does.
+  void _endMembership(_FakeList l, String uid, TombstoneReason reason) {
+    l.members.remove(uid);
+    l.endedMembers[uid] = (reason: reason, seq: ++_changeSeq);
+    _renumberMentions(l.id, uid);
+  }
+
+  /// Gives the Items of List [listId] that [uid] added or checked, and the
+  /// history entries they cleared, a new change number, as the backend does
+  /// when their membership ends or starts again.
+  void _renumberMentions(String listId, String uid) {
+    final seq = ++_changeSeq;
+    for (final i in _items.values) {
+      if (i.listId == listId && !i.deleted && (i.addedByUid == uid || i.checkedByUid == uid)) i.seq = seq;
+    }
+    for (final h in _history) {
+      if (h.listId == listId && h.clearedByUid == uid) h.seq = seq;
+    }
+  }
+
   static const _restoreWindow = Duration(days: 30);
+
+  List<MemberSummary> _membersOf(_FakeList l) {
+    final entries = l.members.entries.toList()
+      ..sort((a, b) {
+        if (a.key == l.ownerUid) return -1;
+        if (b.key == l.ownerUid) return 1;
+        final byJoin = a.value.compareTo(b.value);
+        return byJoin != 0 ? byJoin : a.key.compareTo(b.key);
+      });
+    return [
+      for (final e in entries)
+        MemberSummary(
+          id: _userIdOf(e.key),
+          displayName: _displayNameOf(e.key),
+          role: e.key == l.ownerUid ? Role.owner : Role.editor,
+          joinedAt: e.value,
+        ),
+    ];
+  }
 
   ListSummary _summary(_FakeList l, String uid) => ListSummary(
     id: l.id,
@@ -191,6 +265,7 @@ class FakeApiClient implements ApiClient {
         ? _liveItems.where((i) => i.listId == l.id && i.checkedAt == null).length
         : l.uncheckedItemCount,
     memberCount: l.members.length,
+    members: _membersOf(l),
     createdAt: l.createdAt,
   );
 
@@ -205,7 +280,7 @@ class FakeApiClient implements ApiClient {
   /// it is gone for good.
   _FakeList? _visible(String listId, String uid) {
     final l = _lists[listId];
-    if (l == null || !l.members.contains(uid)) return null;
+    if (l == null || !l.isMember(uid)) return null;
     if (l.deletedAt != null && !_restorable(l)) return null;
     return l;
   }
@@ -228,7 +303,7 @@ class FakeApiClient implements ApiClient {
     final identity = auth.current;
     if (identity == null || listListsStatus == 401) return const ListLists401(_unauthenticated);
     if (listListsStatus == 429) return ListLists429(_error(ApiErrorCode.rateLimited));
-    final mine = _lists.values.where((l) => l.deletedAt == null && l.members.contains(identity.uid)).toList()
+    final mine = _lists.values.where((l) => l.deletedAt == null && l.isMember(identity.uid)).toList()
       ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
     return ListLists200(ListSummaries(lists: [for (final l in mine) _summary(l, identity.uid)]));
   }
@@ -267,12 +342,13 @@ class FakeApiClient implements ApiClient {
     if (_ownedLive(identity.uid) >= listLimit) {
       return CreateList409(_error(ApiErrorCode.limitExceeded, limit: listLimit));
     }
+    final now = DateTime.now().toUtc();
     final created = _FakeList(
       id: body.id,
       ownerUid: identity.uid,
       name: name,
-      createdAt: DateTime.now().toUtc(),
-      members: {identity.uid},
+      createdAt: now,
+      members: {identity.uid: now},
     );
     _lists[body.id] = created;
     return CreateList201(_summary(created, identity.uid));
@@ -441,16 +517,14 @@ class FakeApiClient implements ApiClient {
       ..seq = ++_changeSeq;
     _history.add(
       _FakeHistoryEntry(
-        HistoryEntry(
-          itemId: item.id,
-          listId: item.listId,
-          name: item.name,
-          quantity: item.quantity,
-          unit: item.unit == null ? null : HistoryEntryUnit.fromJson(item.unit),
-          note: item.note,
-          clearedAt: _clearedAt(),
-          clearedBy: UserRef(id: _userIdOf(by), displayName: _displayNameOf(by)),
-        ),
+        itemId: item.id,
+        listId: item.listId,
+        name: item.name,
+        quantity: item.quantity,
+        unit: item.unit,
+        note: item.note,
+        clearedAt: _clearedAt(),
+        clearedByUid: by,
         seq: ++_changeSeq,
       ),
     );
@@ -462,7 +536,7 @@ class FakeApiClient implements ApiClient {
   /// Now, but after every clear before it, so history order is clear-cut.
   DateTime _clearedAt() {
     final now = DateTime.now().toUtc();
-    final last = _history.lastOrNull?.entry.clearedAt;
+    final last = _history.lastOrNull?.clearedAt;
     return last == null || now.isAfter(last) ? now : last.add(const Duration(microseconds: 1));
   }
 
@@ -487,6 +561,31 @@ class FakeApiClient implements ApiClient {
 
   String _userIdOf(String uid) => _users[uid]?.id ?? 'user-$uid';
 
+  UserRef _userRef(String listId, String uid) {
+    final active = _lists[listId]?.isMember(uid) ?? false;
+    return active
+        ? UserRef(id: _userIdOf(uid), displayName: _displayNameOf(uid))
+        : UserRef(id: _userIdOf(uid), displayName: '', formerMember: true);
+  }
+
+  ItemCheckedBy _checkedByRef(String listId, String uid) {
+    final active = _lists[listId]?.isMember(uid) ?? false;
+    return active
+        ? ItemCheckedBy(id: _userIdOf(uid), displayName: _displayNameOf(uid))
+        : ItemCheckedBy(id: _userIdOf(uid), displayName: '', formerMember: true);
+  }
+
+  HistoryEntry _toHistoryEntry(_FakeHistoryEntry h) => HistoryEntry(
+    itemId: h.itemId,
+    listId: h.listId,
+    name: h.name,
+    quantity: h.quantity,
+    unit: h.unit == null ? null : HistoryEntryUnit.fromJson(h.unit),
+    note: h.note,
+    clearedAt: h.clearedAt,
+    clearedBy: _userRef(h.listId, h.clearedByUid),
+  );
+
   Item _toItem(_FakeItem i) => Item(
     id: i.id,
     listId: i.listId,
@@ -495,14 +594,10 @@ class FakeApiClient implements ApiClient {
     quantity: (value: i.quantity),
     unit: (value: i.unit == null ? null : ItemUnit.fromJson(i.unit)),
     note: (value: i.note),
-    addedBy: UserRef(id: _userIdOf(i.addedByUid), displayName: _displayNameOf(i.addedByUid)),
+    addedBy: _userRef(i.listId, i.addedByUid),
     addedAt: i.addedAt,
     checkedAt: (value: i.checkedAt),
-    checkedBy: (
-      value: i.checkedByUid == null
-          ? null
-          : ItemCheckedBy(id: _userIdOf(i.checkedByUid!), displayName: _displayNameOf(i.checkedByUid!)),
-    ),
+    checkedBy: (value: i.checkedByUid == null ? null : _checkedByRef(i.listId, i.checkedByUid!)),
     updatedAt: i.addedAt,
   );
 
@@ -551,6 +646,9 @@ class FakeApiClient implements ApiClient {
     switch (m.type) {
       case MutationType.itemCreate:
         final listId = m.listId;
+        if (listId != null && (_lists[listId]?.isFormerMember(identity.uid) ?? false)) {
+          return rejected(ApiErrorCode.notAMember);
+        }
         final list = listId == null ? null : _visible(listId, identity.uid);
         if (listId == null || list == null) return rejected(ApiErrorCode.listNotFound);
         if (list.deletedAt != null) return rejected(ApiErrorCode.listDeleted);
@@ -574,6 +672,9 @@ class FakeApiClient implements ApiClient {
         return applied;
       case MutationType.itemUpdate || MutationType.itemDelete:
         final item = _items[m.entityId];
+        if (item != null && (_lists[item.listId]?.isFormerMember(identity.uid) ?? false)) {
+          return rejected(ApiErrorCode.notAMember);
+        }
         if (item == null || _visible(item.listId, identity.uid) == null) return rejected(ApiErrorCode.itemNotFound);
         if (item.deleted) return rejected(ApiErrorCode.itemDeleted);
         if (m.type == MutationType.itemDelete) {
@@ -593,6 +694,9 @@ class FakeApiClient implements ApiClient {
         return applied;
       case MutationType.itemClear:
         final item = _items[m.entityId];
+        if (item != null && (_lists[item.listId]?.isFormerMember(identity.uid) ?? false)) {
+          return rejected(ApiErrorCode.notAMember);
+        }
         if (item == null || _visible(item.listId, identity.uid) == null) return rejected(ApiErrorCode.itemNotFound);
         if (item.cleared) return applied; // cleared already, e.g. on another phone: nothing more to record
         if (item.deleted) return rejected(ApiErrorCode.itemDeleted);
@@ -613,39 +717,61 @@ class FakeApiClient implements ApiClient {
     _failIfOffline('/api/sync/pull');
     final identity = auth.current;
     if (identity == null) return const PullChanges401(_unauthenticated);
-    final since = cursor == null ? 0 : int.parse(cursor);
+    final initial = cursor == null;
+    final since = initial ? 0 : int.parse(cursor);
     bool visible(String listId) {
       final list = _lists[listId];
-      return list != null && list.deletedAt == null && list.members.contains(identity.uid);
+      return list != null && list.deletedAt == null && list.isMember(identity.uid);
     }
 
+    int effectiveSeq(String listId, int seq) => math.max(seq, _lists[listId]?.memberJoinedSeq[identity.uid] ?? 0);
+
     // Items and history entries share one stream of change numbers.
-    final changed = <({int seq, _FakeItem? item, HistoryEntry? entry})>[
+    final changed = <({int seq, _FakeItem? item, _FakeHistoryEntry? entry})>[
       for (final i in _items.values)
-        if (i.seq > since && visible(i.listId)) (seq: i.seq, item: i, entry: null),
+        if (visible(i.listId) && effectiveSeq(i.listId, i.seq) > since)
+          (seq: effectiveSeq(i.listId, i.seq), item: i, entry: null),
       for (final h in _history)
-        if (h.seq > since && visible(h.entry.listId)) (seq: h.seq, item: null, entry: h.entry),
+        if (visible(h.listId) && effectiveSeq(h.listId, h.seq) > since)
+          (seq: effectiveSeq(h.listId, h.seq), item: null, entry: h),
     ]..sort((a, b) => a.seq.compareTo(b.seq));
     final page = changed.take(limit ?? 500).toList();
     final items = [for (final c in page) ?c.item];
-    // Lists deleted since, sent with the last page.
-    final deleted = page.length < changed.length
+    final lastPage = page.length == changed.length;
+    // Lists deleted or whose membership ended since, sent with the last page.
+    final deleted = !lastPage
         ? const <_FakeList>[]
-        : _lists.values.where(
-            (l) => l.deletedAt != null && (l.deletedSeq ?? 0) > since && l.members.contains(identity.uid),
-          );
-    final last = [if (page.isNotEmpty) page.last.seq, for (final l in deleted) l.deletedSeq!, since].reduce(math.max);
+        : _lists.values.where((l) => l.deletedAt != null && (l.deletedSeq ?? 0) > since && l.isMember(identity.uid));
+    final ended = !lastPage
+        ? const <({String listId, TombstoneReason reason, int seq})>[]
+        : [
+            for (final l in _lists.values)
+              if (l.endedMembers[identity.uid] case final e? when e.seq > since)
+                (listId: l.id, reason: e.reason, seq: e.seq),
+          ];
+    final last = [
+      if (page.isNotEmpty) page.last.seq,
+      for (final l in deleted) l.deletedSeq!,
+      for (final e in ended) e.seq,
+      since,
+    ].reduce(math.max);
     final answer = PullChanges200(
       _pullResponse(
         items: [for (final i in items.where((i) => !i.deleted)) _toItem(i)],
-        history: [for (final c in page) ?c.entry],
+        history: [
+          for (final c in page)
+            if (c.entry case final h?) _toHistoryEntry(h),
+        ],
         tombstones: [
           for (final i in items.where((i) => i.deleted))
             Tombstone(type: TombstoneType.item, id: i.id, listId: i.listId),
-          for (final l in deleted) Tombstone(type: TombstoneType.list, id: l.id),
+          for (final l in deleted) Tombstone(type: TombstoneType.list, id: l.id, reason: TombstoneReason.deleted),
+          // Like the server, an initial pull (no cursor) omits past ended-membership tombstones.
+          if (!initial)
+            for (final e in ended) Tombstone(type: TombstoneType.list, id: e.listId, reason: e.reason),
         ],
         cursor: '$last',
-        hasMore: page.length < changed.length,
+        hasMore: !lastPage,
       ),
     );
     await slowSync?.future;
@@ -679,6 +805,74 @@ class FakeApiClient implements ApiClient {
     }
   }
 
+  // ---- Members ------------------------------------------------------------
+
+  @override
+  Future<ListMembersResult> listMembers({
+    Map<String, Object?> extra = const {},
+    CancelToken? cancelToken,
+    Options? options,
+    required String listId,
+  }) async {
+    _failIfOffline('/api/lists/$listId/members');
+    final identity = auth.current;
+    if (identity == null) return const ListMembers401(_unauthenticated);
+    if (rateLimited || listMembersRateLimited) return ListMembers429(_error(ApiErrorCode.rateLimited));
+    final l = _visible(listId, identity.uid);
+    if (l == null) return ListMembers404(_error(ApiErrorCode.listNotFound));
+    if (l.deletedAt != null) return ListMembers409(_error(ApiErrorCode.listDeleted));
+    return ListMembers200(ListMembersResponse(members: _membersOf(l), maxMembers: maxMembersPerList));
+  }
+
+  @override
+  Future<RemoveMemberResult> removeMember({
+    Map<String, Object?> extra = const {},
+    CancelToken? cancelToken,
+    Options? options,
+    required String listId,
+    required String userId,
+  }) async {
+    _failIfOffline('/api/lists/$listId/members/$userId');
+    final identity = auth.current;
+    if (identity == null) return const RemoveMember401(_unauthenticated);
+    if (rateLimited) return RemoveMember429(_error(ApiErrorCode.rateLimited));
+    final (l, status, error) = _ownerOfLive(listId, identity.uid);
+    switch (status) {
+      case 404:
+        return RemoveMember404(error!);
+      case 403:
+        return RemoveMember403(error!);
+      case 409:
+        return RemoveMember409(error!);
+    }
+    if (_userIdOf(l!.ownerUid) == userId) {
+      return RemoveMember409(_error(ApiErrorCode.cannotRemoveOwner));
+    }
+    final targetUid = l.members.keys.where((uid) => _userIdOf(uid) == userId).firstOrNull;
+    if (targetUid == null) return RemoveMember404(_error(ApiErrorCode.memberNotFound));
+    _endMembership(l, targetUid, TombstoneReason.removed);
+    return const RemoveMember204();
+  }
+
+  @override
+  Future<LeaveListResult> leaveList({
+    Map<String, Object?> extra = const {},
+    CancelToken? cancelToken,
+    Options? options,
+    required String listId,
+  }) async {
+    _failIfOffline('/api/lists/$listId/leave');
+    final identity = auth.current;
+    if (identity == null) return const LeaveList401(_unauthenticated);
+    if (rateLimited) return LeaveList429(_error(ApiErrorCode.rateLimited));
+    final l = _visible(listId, identity.uid);
+    if (l == null) return LeaveList404(_error(ApiErrorCode.listNotFound));
+    if (l.deletedAt != null) return LeaveList409(_error(ApiErrorCode.listDeleted));
+    if (l.ownerUid == identity.uid) return LeaveList409(_error(ApiErrorCode.ownerCannotLeave));
+    _endMembership(l, identity.uid, TombstoneReason.left);
+    return const LeaveList204();
+  }
+
   // ---- Share links --------------------------------------------------------
 
   /// Every Share link the fake backend knows, in the order they were made.
@@ -686,7 +880,7 @@ class FakeApiClient implements ApiClient {
   int _nextShareLinkToken = 1;
 
   /// How many Members a List can have, like the server's 20.
-  static const maxMembersPerList = 20;
+  int maxMembersPerList = 20;
 
   /// The deep link a Share link made by the fake backend carries.
   static String shareLinkUrl(String token) => 'https://cesta.tsantana.dev/join/$token';
@@ -847,7 +1041,7 @@ class FakeApiClient implements ApiClient {
         listId: list!.id,
         listName: list.name,
         owner: UserRef(id: _userIdOf(list.ownerUid), displayName: _displayNameOf(list.ownerUid)),
-        alreadyMember: list.members.contains(identity.uid),
+        alreadyMember: list.isMember(identity.uid),
         state: link!.state,
       ),
     );
@@ -870,12 +1064,15 @@ class FakeApiClient implements ApiClient {
       case 409:
         return JoinShareLink409(error!);
     }
-    if (!list!.members.contains(identity.uid)) {
+    if (!list!.isMember(identity.uid)) {
       if (link!.stoppedCode case final code?) return JoinShareLink409(_error(code));
       if (list.members.length >= maxMembersPerList) {
         return JoinShareLink409(_error(ApiErrorCode.listFull, limit: maxMembersPerList));
       }
-      list.members.add(identity.uid);
+      list.endedMembers.remove(identity.uid);
+      list.members[identity.uid] = DateTime.now().toUtc();
+      list.memberJoinedSeq[identity.uid] = ++_changeSeq;
+      _renumberMentions(list.id, identity.uid);
     }
     return JoinShareLink200(_summary(list, identity.uid));
   }
@@ -901,7 +1098,19 @@ class _FakeList {
   final String ownerUid;
   String name;
   final DateTime createdAt;
-  final Set<String> members;
+
+  /// Active Members of the List, by uid, mapped to when they joined.
+  final Map<String, DateTime> members;
+
+  /// Change sequence when a Member joined via Share link, so re-joining pulls
+  /// the whole List again.
+  final Map<String, int> memberJoinedSeq = {};
+
+  /// Users whose membership ended (removed or left), by uid, for push/pull.
+  final Map<String, ({TombstoneReason reason, int seq})> endedMembers = {};
+
+  bool isMember(String uid) => members.containsKey(uid);
+  bool isFormerMember(String uid) => !members.containsKey(uid) && endedMembers.containsKey(uid);
 
   /// The change number of its deletion behind the app's back, for pulls.
   int? deletedSeq;
@@ -946,12 +1155,30 @@ class _FakeItem {
 
 /// An Item history entry as the fake backend stores it.
 class _FakeHistoryEntry {
-  _FakeHistoryEntry(this.entry, {required this.seq});
+  _FakeHistoryEntry({
+    required this.itemId,
+    required this.listId,
+    required this.name,
+    required this.clearedAt,
+    required this.clearedByUid,
+    required this.seq,
+    this.quantity,
+    this.unit,
+    this.note,
+  });
 
-  final HistoryEntry entry;
+  final String itemId;
+  final String listId;
+  final String name;
+  final String? quantity;
+  final String? unit;
+  final String? note;
+  final DateTime clearedAt;
+  final String clearedByUid;
 
-  /// The server's change sequence when it was recorded: the pull cursor.
-  final int seq;
+  /// The server's change sequence when it was recorded, or when who cleared
+  /// it left or rejoined the List: the pull cursor.
+  int seq;
 }
 
 /// The OS's connectivity report, following [FakeApiClient.offline].

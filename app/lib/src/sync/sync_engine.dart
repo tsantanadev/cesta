@@ -31,13 +31,31 @@ final class RejectedChange {
   final int? limit;
 }
 
+/// A List the User lost access to during sync, with why and its cached name
+/// before it was forgotten.
+final class GoneList {
+  const GoneList({required this.id, required this.reason, this.name});
+
+  final String id;
+
+  /// The List's name on this device before it was forgotten, if cached.
+  final String? name;
+
+  /// Why the List disappeared: deleted, removed, or left.
+  final TombstoneReason reason;
+}
+
 /// What changed about the User's Lists on this device, already saved: by a
 /// pull, a change made here, or a change rolled back.
 final class ListsChanged {
-  const ListsChanged({this.gone = const {}, this.toBuy = const {}});
+  const ListsChanged({this.gone = const [], this.toBuy = const {}});
 
-  /// Lists the User can no longer see (deleted).
-  final Set<String> gone;
+  /// Lists the User can no longer see (deleted, removed, or left), each with
+  /// why and its cached name.
+  final List<GoneList> gone;
+
+  /// The IDs of the [gone] Lists.
+  Set<String> get goneIds => {for (final g in gone) g.id};
 
   /// The new count of Items to buy of each List whose Items changed, by List
   /// ID: what the device shows, changes waiting to sync included.
@@ -229,7 +247,9 @@ class SyncEngine {
   /// throws, to be retried later. One it refuses for good (another 4xx, or
   /// an answer without a result for a change) must not block the outbox:
   /// the changes are then pushed one at a time, and each one still refused
-  /// is rolled back and reported.
+  /// is rolled back and reported. A change refused because the User is no
+  /// longer a Member drops every change to that List, unreported: the pull
+  /// that follows brings the List's tombstone, which says why it went.
   Future<void> _push(int generation) async {
     bool stopped() => generation != _generation;
     var size = pushBatch;
@@ -253,7 +273,8 @@ class SyncEngine {
     int generation,
   ) async {
     // Changes a refused change took with it (a refused create's later
-    // changes, a refused check's clear): their own results are moot.
+    // changes, a refused check's clear, or every change on a removed List):
+    // their own results are moot.
     final dropped = <int>{};
     for (final row in batch) {
       if (generation != _generation) return null;
@@ -264,6 +285,11 @@ class SyncEngine {
         dropped.addAll(await _rollBack(row, answer.refusal, null, generation));
       } else if (r.status == MutationResultStatus.applied) {
         await _outbox.markApplied(row);
+      } else if (r.reason?.code == ApiErrorCode.notAMember) {
+        for (final m in batch) {
+          if (m.listId == row.listId) dropped.add(m.seq);
+        }
+        await _outbox.dropList(row.listId);
       } else {
         dropped.addAll(await _rollBack(row, r.reason?.code, r.reason?.limit, generation));
       }
@@ -324,7 +350,7 @@ class SyncEngine {
         PullChanges200(:final value) => value,
         _ => throw _Refused(result),
       };
-      final gone = <String>{};
+      final gone = <GoneList>[];
       final touched = <String>{};
       await _db.transaction(() async {
         // Checked inside the transaction: data cleared at sign-out waits for it.
@@ -342,11 +368,10 @@ class SyncEngine {
               await (_db.delete(_db.syncedItems)..where((r) => r.id.equals(t.id))).go();
               if (t.listId case final listId?) touched.add(listId);
             case TombstoneType.list:
-              await (_db.delete(_db.syncedItems)..where((r) => r.listId.equals(t.id))).go();
-              await (_db.delete(_db.syncedHistory)..where((r) => r.listId.equals(t.id))).go();
+              final cached = await _db.readKnownList(t.id);
               await _outbox.dropList(t.id);
-              await _db.forgetKnownList(t.id);
-              gone.add(t.id);
+              await _db.forgetListData(t.id);
+              gone.add(GoneList(id: t.id, name: cached?.name, reason: t.reason ?? TombstoneReason.deleted));
           }
         }
         await _db
@@ -357,9 +382,10 @@ class SyncEngine {
         if (!page.hasMore) await _outbox.dropApplied();
       });
       if (stopped()) return;
-      if (gone.isNotEmpty) _listsChanged.add(ListsChanged(gone: gone));
+      final changed = ListsChanged(gone: gone);
+      if (gone.isNotEmpty) _listsChanged.add(changed);
       // Lists whose Items changed: recount their Items to buy.
-      unawaited(_recount(touched.difference(gone)));
+      unawaited(_recount(touched.difference(changed.goneIds)));
       cursor = page.cursor;
       if (!page.hasMore) return;
     }
@@ -390,10 +416,12 @@ class SyncEngine {
     note: Value(i.note?.value),
     addedById: i.addedBy.id,
     addedByName: i.addedBy.displayName,
+    addedByFormerMember: Value(i.addedBy.formerMember ?? false),
     addedAtMicros: i.addedAt.microsecondsSinceEpoch,
     checkedAtMicros: Value(i.checkedAt?.value?.microsecondsSinceEpoch),
     checkedById: Value(i.checkedBy?.value?.id),
     checkedByName: Value(i.checkedBy?.value?.displayName),
+    checkedByFormerMember: Value(i.checkedBy?.value?.formerMember ?? false),
   );
 
   static SyncedHistoryCompanion _historyRow(HistoryEntry e) => SyncedHistoryCompanion.insert(

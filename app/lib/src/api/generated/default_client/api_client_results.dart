@@ -4,6 +4,7 @@ import 'models/api_error.dart' as models show ApiError;
 import 'models/deleted_list.dart' as models show DeletedList;
 import 'models/deleted_lists.dart' as models show DeletedLists;
 import 'models/health.dart' as models show Health;
+import 'models/list_members_response.dart' as models show ListMembersResponse;
 import 'models/list_summaries.dart' as models show ListSummaries;
 import 'models/list_summary.dart' as models show ListSummary;
 import 'models/pull_response.dart' as models show PullResponse;
@@ -259,6 +260,122 @@ final class RestoreList409 implements RestoreListResult {
 
 final class RestoreList429 implements RestoreListResult {
   const RestoreList429(this.value);
+
+  final models.ApiError value;
+}
+
+sealed class ListMembersResult {}
+
+final class ListMembers200 implements ListMembersResult {
+  const ListMembers200(this.value);
+
+  final models.ListMembersResponse value;
+}
+
+final class ListMembers400 implements ListMembersResult {
+  const ListMembers400(this.value);
+
+  final models.ApiError value;
+}
+
+final class ListMembers401 implements ListMembersResult {
+  const ListMembers401(this.value);
+
+  final models.ApiError value;
+}
+
+final class ListMembers404 implements ListMembersResult {
+  const ListMembers404(this.value);
+
+  final models.ApiError value;
+}
+
+final class ListMembers409 implements ListMembersResult {
+  const ListMembers409(this.value);
+
+  final models.ApiError value;
+}
+
+final class ListMembers429 implements ListMembersResult {
+  const ListMembers429(this.value);
+
+  final models.ApiError value;
+}
+
+sealed class RemoveMemberResult {}
+
+final class RemoveMember204 implements RemoveMemberResult {
+  const RemoveMember204();
+}
+
+final class RemoveMember400 implements RemoveMemberResult {
+  const RemoveMember400(this.value);
+
+  final models.ApiError value;
+}
+
+final class RemoveMember401 implements RemoveMemberResult {
+  const RemoveMember401(this.value);
+
+  final models.ApiError value;
+}
+
+final class RemoveMember403 implements RemoveMemberResult {
+  const RemoveMember403(this.value);
+
+  final models.ApiError value;
+}
+
+final class RemoveMember404 implements RemoveMemberResult {
+  const RemoveMember404(this.value);
+
+  final models.ApiError value;
+}
+
+final class RemoveMember409 implements RemoveMemberResult {
+  const RemoveMember409(this.value);
+
+  final models.ApiError value;
+}
+
+final class RemoveMember429 implements RemoveMemberResult {
+  const RemoveMember429(this.value);
+
+  final models.ApiError value;
+}
+
+sealed class LeaveListResult {}
+
+final class LeaveList204 implements LeaveListResult {
+  const LeaveList204();
+}
+
+final class LeaveList400 implements LeaveListResult {
+  const LeaveList400(this.value);
+
+  final models.ApiError value;
+}
+
+final class LeaveList401 implements LeaveListResult {
+  const LeaveList401(this.value);
+
+  final models.ApiError value;
+}
+
+final class LeaveList404 implements LeaveListResult {
+  const LeaveList404(this.value);
+
+  final models.ApiError value;
+}
+
+final class LeaveList409 implements LeaveListResult {
+  const LeaveList409(this.value);
+
+  final models.ApiError value;
+}
+
+final class LeaveList429 implements LeaveListResult {
+  const LeaveList429(this.value);
 
   final models.ApiError value;
 }

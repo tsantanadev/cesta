@@ -21,6 +21,10 @@ enum ApiErrorCode {
   shareLinkReplaced("share_link_replaced"),
   shareLinkExpired("share_link_expired"),
   listFull("list_full"),
+  notAMember("not_a_member"),
+  ownerCannotLeave("owner_cannot_leave"),
+  cannotRemoveOwner("cannot_remove_owner"),
+  memberNotFound("member_not_found"),
   internal("internal");
 
   const ApiErrorCode(this.value);

@@ -6,6 +6,9 @@ import 'package:material_ui/material_ui.dart';
 import '../../l10n/app_localizations.dart';
 import '../api/generated/cesta_api.dart';
 import '../lists/lists_controller.dart';
+import '../members/member_label.dart';
+import '../members/members.dart';
+import '../members/members_messages.dart';
 import '../routes.dart';
 import '../session/session_controller.dart';
 import '../sync/sync_engine.dart';
@@ -27,6 +30,7 @@ class ListScreen extends StatefulWidget {
     required this.session,
     required this.lists,
     required this.items,
+    required this.members,
     required this.sync,
   });
 
@@ -34,6 +38,7 @@ class ListScreen extends StatefulWidget {
   final SessionController session;
   final ListsController lists;
   final ItemsStore items;
+  final Members members;
   final SyncEngine sync;
 
   @override
@@ -42,9 +47,11 @@ class ListScreen extends StatefulWidget {
 
 class _ListScreenState extends State<ListScreen> {
   List<ShownItem> _shown = const [];
+  List<MemberSummary> _members = const [];
   int _pending = 0;
   bool _loaded = false;
   StreamSubscription<List<ShownItem>>? _itemsSub;
+  StreamSubscription<List<MemberSummary>>? _membersSub;
   StreamSubscription<int>? _pendingSub;
 
   @override
@@ -58,6 +65,7 @@ class _ListScreenState extends State<ListScreen> {
             _loaded = true;
           }),
         );
+    _membersSub = widget.members.watch(widget.listId).listen((ms) => setState(() => _members = ms));
     _pendingSub = widget.items.watchPendingCount(widget.listId).listen((n) => setState(() => _pending = n));
     // Show what other Members changed since the last sync (story 43).
     unawaited(widget.sync.sync());
@@ -66,11 +74,14 @@ class _ListScreenState extends State<ListScreen> {
   @override
   void dispose() {
     unawaited(_itemsSub?.cancel());
+    unawaited(_membersSub?.cancel());
     unawaited(_pendingSub?.cancel());
     super.dispose();
   }
 
   ListSummary? get _list => widget.lists.lists.where((l) => l.id == widget.listId).firstOrNull;
+
+  List<MemberSummary> get _shownMembers => shownMembers(_members, _list);
 
   void _setChecked(ShownItem item, bool checked) =>
       widget.session.asMe((me) => unawaited(widget.items.setChecked(item, checked: checked, by: me)));
@@ -79,9 +90,22 @@ class _ListScreenState extends State<ListScreen> {
   void _clearChecked() =>
       widget.session.asMe((me) => unawaited(widget.items.clearChecked(listId: widget.listId, by: me)));
 
+  /// Syncs Items and refreshes active Members for this List.
+  Future<void> _refresh() => Future.wait([widget.sync.sync(), widget.members.load(widget.listId)]);
+
   /// Opens [item] to edit or remove it (Figma "12 Opened item" 38:2519).
   void _openItem(ShownItem item) =>
       widget.session.asMe((me) => showOpenedItem(context, items: widget.items, item: item, me: me));
+
+  String _checkedByLabel(AppLocalizations l10n, ShownItem item, String? myId) {
+    final checkedBy = item.checkedBy;
+    if (checkedBy == null) return '';
+    return switch (memberLabel(checkedBy, formerMember: item.checkedByFormerMember, myId: myId)) {
+      MemberLabel.you => l10n.listCheckedByYou,
+      MemberLabel.formerMember => l10n.listCheckedByFormerMember,
+      MemberLabel.name => checkedBy.displayName,
+    };
+  }
 
   /// Opens Add items, unless the List is already full (Figma "14 Item limit").
   void _addItems() {
@@ -122,20 +146,35 @@ class _ListScreenState extends State<ListScreen> {
                       // is nothing under it: back goes to the Lists.
                       CesBackButton(onPressed: () => context.canPop() ? context.pop() : context.go(Routes.home)),
                       const Spacer(),
+                      if (_shownMembers.isNotEmpty)
+                        CesAvatarStack(
+                          names: [for (final m in _shownMembers) m.displayName],
+                          totalCount: _list?.memberCount ?? _shownMembers.length,
+                          tooltip: l10n.membersTitle,
+                          onTap: () => unawaited(
+                            context.push(
+                              _list?.role == Role.owner
+                                  ? Routes.shareList(widget.listId)
+                                  : Routes.listMembers(widget.listId),
+                            ),
+                          ),
+                        ),
                       // Only the Owner shares the List (Figma "Share" 4:163).
-                      if (_list?.role == Role.owner)
+                      if (_list?.role == Role.owner) ...[
+                        if (_shownMembers.isNotEmpty) const SizedBox(width: 12),
                         CesTopBarButton(
                           icon: CesIcons.share,
                           tooltip: l10n.shareTitle,
                           onPressed: () => unawaited(context.push(Routes.shareList(widget.listId))),
                         ),
+                      ],
                     ],
                   ),
                 ),
               ),
               Expanded(
                 child: RefreshIndicator(
-                  onRefresh: widget.sync.sync,
+                  onRefresh: _refresh,
                   child: CustomScrollView(
                     physics: const AlwaysScrollableScrollPhysics(parent: ClampingScrollPhysics()),
                     slivers: [
@@ -206,9 +245,7 @@ class _ListScreenState extends State<ListScreen> {
                                   padding: const EdgeInsets.only(bottom: 4),
                                   child: CesCheckedItem(
                                     name: item.name,
-                                    checkedBy: item.checkedBy?.id == myId
-                                        ? l10n.listCheckedByYou
-                                        : item.checkedBy?.displayName ?? '',
+                                    checkedBy: _checkedByLabel(l10n, item, myId),
                                     semanticHint: l10n.itemUncheck,
                                     onTap: () => _setChecked(item, false),
                                     onLongPress: () => _openItem(item),

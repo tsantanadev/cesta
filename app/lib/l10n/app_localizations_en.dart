@@ -236,6 +236,16 @@ class AppLocalizationsEn extends AppLocalizations {
   String get listsOnlyYou => 'Only you';
 
   @override
+  String listsSharedWithOne(String name) {
+    return 'Shared with $name';
+  }
+
+  @override
+  String listsSharedWithTwo(String first, String second) {
+    return 'Shared with $first and $second';
+  }
+
+  @override
   String listsSharedWithPeople(int count) {
     String _temp0 = intl.Intl.pluralLogic(count, locale: localeName, other: '$count people', one: '1 person');
     return 'Shared with $_temp0';
@@ -639,4 +649,89 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get shareGoToLists => 'Go to your lists';
+
+  @override
+  String listRemovedFrom(String name) {
+    return 'You were removed from “$name”.';
+  }
+
+  @override
+  String get listRemovedFromGeneric => 'You were removed from a list.';
+
+  @override
+  String get formerMember => 'former member';
+
+  @override
+  String get listCheckedByFormerMember => 'Former member';
+
+  @override
+  String get membersTitle => 'Members';
+
+  @override
+  String membersListHeader(String list, int count) {
+    String _temp0 = intl.Intl.pluralLogic(count, locale: localeName, other: '$count members', one: '1 member');
+    return '$list · $_temp0';
+  }
+
+  @override
+  String memberYou(String name) {
+    return '$name (you)';
+  }
+
+  @override
+  String get roleOwner => 'Owner';
+
+  @override
+  String get roleEditor => 'Editor';
+
+  @override
+  String memberRemoveTooltip(String name) {
+    return 'Remove $name';
+  }
+
+  @override
+  String get shareOwnerCannotLeaveNote =>
+      'You own this list, so you can’t leave it. To get rid of it, delete it from Your lists.';
+
+  @override
+  String removeMemberTitle(String name) {
+    return 'Remove $name?';
+  }
+
+  @override
+  String removeMemberBody(String name, String listName) {
+    return '$name will lose access to $listName. Items they added stay on the list.';
+  }
+
+  @override
+  String removeMemberConfirm(String name) {
+    return 'Remove $name';
+  }
+
+  @override
+  String get shareListFullTitle => 'This list is full';
+
+  @override
+  String shareListFullBody(int limit) {
+    return 'A list can have up to $limit members. Remove someone to let another person join.';
+  }
+
+  @override
+  String shareMemberCountOfLimit(int count, int limit) {
+    return '$count of $limit members';
+  }
+
+  @override
+  String get membersLeaveList => 'Leave list';
+
+  @override
+  String membersLeaveTitle(String list) {
+    return 'Leave $list?';
+  }
+
+  @override
+  String get membersLeaveBody => 'You’ll lose access to this list. Items you added stay on it.';
+
+  @override
+  String get errorOwnerCannotLeave => 'You own this list, so you can’t leave it.';
 }

@@ -15,8 +15,9 @@ import (
 )
 
 type userRef struct {
-	ID          string `json:"id"`
-	DisplayName string `json:"displayName"`
+	ID           string `json:"id"`
+	DisplayName  string `json:"displayName"`
+	FormerMember bool   `json:"formerMember,omitempty"`
 }
 
 type item struct {
@@ -37,6 +38,7 @@ type tombstone struct {
 	Type   string `json:"type"`
 	ID     string `json:"id"`
 	ListID string `json:"listId,omitempty"`
+	Reason string `json:"reason,omitempty"`
 }
 
 type pulled struct {
@@ -518,8 +520,8 @@ func TestADeletedListIsPulledAsATombstoneAndComesBackWhole(t *testing.T) {
 
 	deleted := pullAll(t, bruno, before.Cursor)
 	if len(deleted.Items) != 0 || len(deleted.Tombstones) != 1 ||
-		deleted.Tombstones[0] != (tombstone{Type: "list", ID: groceriesID}) {
-		t.Fatalf("pull after delete = %+v, want the List's tombstone", deleted)
+		deleted.Tombstones[0] != (tombstone{Type: "list", ID: groceriesID, Reason: "deleted"}) {
+		t.Fatalf("pull after delete = %+v, want the List's deleted tombstone", deleted)
 	}
 	edit := push(t, bruno, updateItem(milkID, `{"checked": true}`), createItem(groceriesID, breadID, `{"name": "Bread"}`))
 	requireRejected(t, edit[0], "list_deleted")

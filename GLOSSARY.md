@@ -26,6 +26,10 @@ _Avoid_: Admin, creator
 The Role that can add, edit, remove, check and uncheck Items on a List, and leave it at any time.
 _Avoid_: Contributor, collaborator
 
+**Former Member**:
+A User who was an Editor of a List and left it or was removed by the Owner. Items they added or checked stay on the List and show them only as "former member", without their name. Joining again through a Share link makes them a Member again, shown by name.
+_Avoid_: Ex-member, removed user, departed editor
+
 **Share link**:
 A URL that lets any signed-in User who opens it and chooses Join become an Editor of a List, until it expires 7 days after it is made, the Owner turns it off, or the Owner makes a new one. It can be passed along through any channel (messaging apps, email, a Share QR code).
 _Avoid_: Invite link, public link, Invitation

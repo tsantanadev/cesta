@@ -10,6 +10,8 @@ import 'items/list_screen.dart';
 import 'lists/lists_controller.dart';
 import 'lists/lists_screen.dart';
 import 'lists/recently_deleted_screen.dart';
+import 'members/members.dart';
+import 'members/members_screen.dart';
 import 'pending_link.dart';
 import 'routes.dart';
 import 'session/display_name_screen.dart';
@@ -77,6 +79,7 @@ GoRouter buildRouter({
   required ApiClient api,
   required AppDatabase database,
   required Sharing sharing,
+  required Members members,
   required PendingLink pending,
   String? initialLocation,
 }) => GoRouter(
@@ -118,8 +121,14 @@ GoRouter buildRouter({
     ),
     GoRoute(
       path: '/lists/:listId',
-      builder: (_, state) =>
-          ListScreen(listId: state.pathParameters['listId']!, session: session, lists: lists, items: items, sync: sync),
+      builder: (_, state) => ListScreen(
+        listId: state.pathParameters['listId']!,
+        session: session,
+        lists: lists,
+        items: items,
+        members: members,
+        sync: sync,
+      ),
       routes: [
         GoRoute(
           path: 'add',
@@ -128,8 +137,18 @@ GoRouter buildRouter({
         ),
         GoRoute(
           path: 'share',
+          builder: (_, state) => ShareListScreen(
+            listId: state.pathParameters['listId']!,
+            session: session,
+            lists: lists,
+            sharing: sharing,
+            members: members,
+          ),
+        ),
+        GoRoute(
+          path: 'members',
           builder: (_, state) =>
-              ShareListScreen(listId: state.pathParameters['listId']!, lists: lists, sharing: sharing),
+              MembersScreen(listId: state.pathParameters['listId']!, session: session, lists: lists, members: members),
         ),
       ],
     ),

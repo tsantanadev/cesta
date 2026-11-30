@@ -10,6 +10,7 @@ import 'models/deleted_list.dart' as models show DeletedList;
 import 'models/deleted_lists.dart' as models show DeletedLists;
 import 'models/health.dart' as models show Health;
 import 'models/list_create.dart' as models show ListCreate;
+import 'models/list_members_response.dart' as models show ListMembersResponse;
 import 'models/list_rename.dart' as models show ListRename;
 import 'models/list_summaries.dart' as models show ListSummaries;
 import 'models/list_summary.dart' as models show ListSummary;
@@ -417,6 +418,181 @@ class ApiClient {
       404 => RestoreList404(models.ApiError.fromJson(response.data as Map<String, Object?>)),
       409 => RestoreList409(models.ApiError.fromJson(response.data as Map<String, Object?>)),
       429 => RestoreList429(models.ApiError.fromJson(response.data as Map<String, Object?>)),
+      _ => throw StateError('Unexpected response status: ${response.statusCode}'),
+    };
+  }
+
+  /// Members of a List
+  ///
+  /// Active Members of the List, with the Owner first and Editors in the order they joined, plus the configured Member limit. Any active Member of the List can read this.
+  Future<ListMembersResult> listMembers({
+    Map<String, Object?> extra = const {
+      "openapi.servers": [
+        {"url": "http://localhost:8080"},
+      ],
+      "openapi.security": [
+        {"firebaseIdToken": []},
+      ],
+      "openapi.securitySchemes": {
+        "firebaseIdToken": {
+          "type": "http",
+          "scheme": "bearer",
+          "bearerFormat": "JWT",
+          "description": "A Firebase ID token for the signed-in User.",
+        },
+      },
+    },
+    CancelToken? cancelToken,
+    Options? options,
+
+    /// The List's ID (a UUID chosen by the client that created it).
+    required String listId,
+  }) async {
+    if (const {'', '.', '..'}.contains(Uri.encodeComponent(listId))) {
+      throw ArgumentError('Invalid path segment.');
+    }
+    final _options = (options ?? Options()).copyWith(
+      method: "GET",
+      responseType: ResponseType.json,
+      extra: {...?options?.extra, ...extra},
+      headers: {...?options?.headers, 'Accept': "application/json"},
+      validateStatus: (status) =>
+          status != null &&
+          (status == 200 || status == 400 || status == 401 || status == 404 || status == 409 || status == 429),
+    );
+    final response = await _transport.request<dynamic>(
+      "/api/lists/" + Uri.encodeComponent(listId) + "/members",
+      options: _options,
+      cancelToken: cancelToken,
+    );
+    return switch (response.statusCode) {
+      200 => ListMembers200(models.ListMembersResponse.fromJson(response.data as Map<String, Object?>)),
+      400 => ListMembers400(models.ApiError.fromJson(response.data as Map<String, Object?>)),
+      401 => ListMembers401(models.ApiError.fromJson(response.data as Map<String, Object?>)),
+      404 => ListMembers404(models.ApiError.fromJson(response.data as Map<String, Object?>)),
+      409 => ListMembers409(models.ApiError.fromJson(response.data as Map<String, Object?>)),
+      429 => ListMembers429(models.ApiError.fromJson(response.data as Map<String, Object?>)),
+      _ => throw StateError('Unexpected response status: ${response.statusCode}'),
+    };
+  }
+
+  /// Remove an Editor from a List (Owner only)
+  ///
+  /// Ends the target Editor's membership on the List. The Owner cannot be removed (cannot_remove_owner). If the target is not an active Member of the List, member_not_found is returned.
+  Future<RemoveMemberResult> removeMember({
+    Map<String, Object?> extra = const {
+      "openapi.servers": [
+        {"url": "http://localhost:8080"},
+      ],
+      "openapi.security": [
+        {"firebaseIdToken": []},
+      ],
+      "openapi.securitySchemes": {
+        "firebaseIdToken": {
+          "type": "http",
+          "scheme": "bearer",
+          "bearerFormat": "JWT",
+          "description": "A Firebase ID token for the signed-in User.",
+        },
+      },
+    },
+    CancelToken? cancelToken,
+    Options? options,
+
+    /// The List's ID (a UUID chosen by the client that created it).
+    required String listId,
+
+    /// The User's internal ID.
+    required String userId,
+  }) async {
+    if (const {'', '.', '..'}.contains(Uri.encodeComponent(listId))) {
+      throw ArgumentError('Invalid path segment.');
+    }
+    if (const {'', '.', '..'}.contains(Uri.encodeComponent(userId))) {
+      throw ArgumentError('Invalid path segment.');
+    }
+    final _options = (options ?? Options()).copyWith(
+      method: "DELETE",
+      responseType: ResponseType.json,
+      extra: {...?options?.extra, ...extra},
+      headers: {...?options?.headers, 'Accept': "application/json"},
+      validateStatus: (status) =>
+          status != null &&
+          (status == 204 ||
+              status == 400 ||
+              status == 401 ||
+              status == 403 ||
+              status == 404 ||
+              status == 409 ||
+              status == 429),
+    );
+    final response = await _transport.request<dynamic>(
+      "/api/lists/" + Uri.encodeComponent(listId) + "/members/" + Uri.encodeComponent(userId),
+      options: _options,
+      cancelToken: cancelToken,
+    );
+    return switch (response.statusCode) {
+      204 => RemoveMember204(),
+      400 => RemoveMember400(models.ApiError.fromJson(response.data as Map<String, Object?>)),
+      401 => RemoveMember401(models.ApiError.fromJson(response.data as Map<String, Object?>)),
+      403 => RemoveMember403(models.ApiError.fromJson(response.data as Map<String, Object?>)),
+      404 => RemoveMember404(models.ApiError.fromJson(response.data as Map<String, Object?>)),
+      409 => RemoveMember409(models.ApiError.fromJson(response.data as Map<String, Object?>)),
+      429 => RemoveMember429(models.ApiError.fromJson(response.data as Map<String, Object?>)),
+      _ => throw StateError('Unexpected response status: ${response.statusCode}'),
+    };
+  }
+
+  /// Leave a List (Editor only)
+  ///
+  /// Ends the signed-in Editor's membership on the List. The Owner cannot leave (owner_cannot_leave); they can only delete the List.
+  Future<LeaveListResult> leaveList({
+    Map<String, Object?> extra = const {
+      "openapi.servers": [
+        {"url": "http://localhost:8080"},
+      ],
+      "openapi.security": [
+        {"firebaseIdToken": []},
+      ],
+      "openapi.securitySchemes": {
+        "firebaseIdToken": {
+          "type": "http",
+          "scheme": "bearer",
+          "bearerFormat": "JWT",
+          "description": "A Firebase ID token for the signed-in User.",
+        },
+      },
+    },
+    CancelToken? cancelToken,
+    Options? options,
+
+    /// The List's ID (a UUID chosen by the client that created it).
+    required String listId,
+  }) async {
+    if (const {'', '.', '..'}.contains(Uri.encodeComponent(listId))) {
+      throw ArgumentError('Invalid path segment.');
+    }
+    final _options = (options ?? Options()).copyWith(
+      method: "POST",
+      responseType: ResponseType.json,
+      extra: {...?options?.extra, ...extra},
+      headers: {...?options?.headers, 'Accept': "application/json"},
+      validateStatus: (status) =>
+          status != null &&
+          (status == 204 || status == 400 || status == 401 || status == 404 || status == 409 || status == 429),
+    );
+    final response = await _transport.request<dynamic>(
+      "/api/lists/" + Uri.encodeComponent(listId) + "/leave",
+      options: _options,
+      cancelToken: cancelToken,
+    );
+    return switch (response.statusCode) {
+      204 => LeaveList204(),
+      400 => LeaveList400(models.ApiError.fromJson(response.data as Map<String, Object?>)),
+      401 => LeaveList401(models.ApiError.fromJson(response.data as Map<String, Object?>)),
+      404 => LeaveList404(models.ApiError.fromJson(response.data as Map<String, Object?>)),
+      409 => LeaveList409(models.ApiError.fromJson(response.data as Map<String, Object?>)),
+      429 => LeaveList429(models.ApiError.fromJson(response.data as Map<String, Object?>)),
       _ => throw StateError('Unexpected response status: ${response.statusCode}'),
     };
   }

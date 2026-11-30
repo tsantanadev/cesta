@@ -1,6 +1,7 @@
 package sync
 
 import (
+	"bytes"
 	"context"
 	"encoding/base64"
 	"errors"
@@ -13,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/tsantanadev/cesta/backend/internal/lists"
+	"github.com/tsantanadev/cesta/backend/internal/membership"
 )
 
 // DefaultPullLimit and MaxPullLimit bound how many changes one pull returns.
@@ -29,8 +31,9 @@ var ErrInvalidLimit = errors.New("sync: invalid limit")
 
 // UserRef is a User as other Members see them.
 type UserRef struct {
-	ID          uuid.UUID
-	DisplayName string
+	ID           uuid.UUID
+	DisplayName  string
+	FormerMember bool
 }
 
 // Item is one thing to buy on a List.
@@ -74,12 +77,24 @@ const (
 	TombstoneList TombstoneType = "list"
 )
 
+// TombstoneReason explains why a List tombstone was emitted.
+type TombstoneReason string
+
+// The reasons a List tombstone is emitted.
+const (
+	TombstoneReasonDeleted TombstoneReason = "deleted"
+	TombstoneReasonRemoved TombstoneReason = "removed"
+	TombstoneReasonLeft    TombstoneReason = "left"
+)
+
 // Tombstone tells a device to drop something it may hold.
 type Tombstone struct {
 	Type TombstoneType
 	ID   uuid.UUID
 	// ListID is set for TombstoneItem.
 	ListID uuid.UUID
+	// Reason is set for TombstoneList.
+	Reason TombstoneReason
 }
 
 // Changes are what changed since a cursor.
@@ -101,43 +116,67 @@ type position struct {
 	id  uuid.UUID
 }
 
-func (p position) String() string {
-	return base64.RawURLEncoding.EncodeToString([]byte("v1:" + strconv.FormatInt(p.seq, 10) + ":" + p.id.String()))
+// cursor is where a pull continues: a position, and whether it is still part
+// of an initial pull. An initial pull (from no cursor) leaves out the
+// memberships the User ended before it, on every one of its pages, since the
+// device never held those Lists.
+type cursor struct {
+	pos     position
+	initial bool
 }
 
-func parseCursor(c string) (position, error) {
-	if c == "" {
-		return position{}, nil
+// The cursor formats: "v1" continues an ordinary pull, "v1i" an initial pull
+// with more pages to come.
+const (
+	cursorVersion        = "v1"
+	initialCursorVersion = "v1i"
+)
+
+// String formats c as the opaque cursor a device sends back.
+func (c cursor) String() string {
+	version := cursorVersion
+	if c.initial {
+		version = initialCursorVersion
 	}
-	raw, err := base64.RawURLEncoding.DecodeString(c)
+	raw := version + ":" + strconv.FormatInt(c.pos.seq, 10) + ":" + c.pos.id.String()
+	return base64.RawURLEncoding.EncodeToString([]byte(raw))
+}
+
+// parseCursor reads a cursor this backend issued; the empty cursor starts an
+// initial pull from the beginning.
+func parseCursor(s string) (cursor, error) {
+	if s == "" {
+		return cursor{initial: true}, nil
+	}
+	raw, err := base64.RawURLEncoding.DecodeString(s)
 	if err != nil {
-		return position{}, ErrInvalidCursor
+		return cursor{}, ErrInvalidCursor
 	}
 	parts := strings.Split(string(raw), ":")
-	if len(parts) != 3 || parts[0] != "v1" {
-		return position{}, ErrInvalidCursor
+	if len(parts) != 3 || (parts[0] != cursorVersion && parts[0] != initialCursorVersion) {
+		return cursor{}, ErrInvalidCursor
 	}
 	seq, err := strconv.ParseInt(parts[1], 10, 64)
 	if err != nil || seq < 0 {
-		return position{}, ErrInvalidCursor
+		return cursor{}, ErrInvalidCursor
 	}
 	id, err := uuid.Parse(parts[2])
 	if err != nil {
-		return position{}, ErrInvalidCursor
+		return cursor{}, ErrInvalidCursor
 	}
-	return position{seq: seq, id: id}, nil
+	return cursor{pos: position{seq: seq, id: id}, initial: parts[0] == initialCursorVersion}, nil
 }
 
-// Pull returns the changes past cursor that userID should see, at most limit
+// Pull returns the changes past cursorText that userID should see, at most limit
 // of them (0 means DefaultPullLimit). An empty cursor starts from the beginning.
-func (s *Service) Pull(ctx context.Context, userID uuid.UUID, cursor string, limit int) (Changes, error) {
+func (s *Service) Pull(ctx context.Context, userID uuid.UUID, cursorText string, limit int) (Changes, error) {
 	if limit == 0 {
 		limit = DefaultPullLimit
 	}
 	if limit < 1 || limit > MaxPullLimit {
 		return Changes{}, ErrInvalidLimit
 	}
-	from, err := parseCursor(cursor)
+	from, err := parseCursor(cursorText)
 	if err != nil {
 		return Changes{}, err
 	}
@@ -155,33 +194,128 @@ func (s *Service) Pull(ctx context.Context, userID uuid.UUID, cursor string, lim
 	return out, nil
 }
 
+// streamEntry is one item in the merged pull stream: either a List/Item change
+// or an ended membership tombstone.
+type streamEntry struct {
+	pos    position
+	change *lists.Change
+	ended  *membership.Ended
+}
+
+func (p position) after(other position) bool {
+	if p.seq != other.seq {
+		return p.seq > other.seq
+	}
+	return bytes.Compare(p.id[:], other.id[:]) > 0
+}
+
+// mergeStream merges already-sorted changes and ended memberships in (seq, id) order.
+func mergeStream(changes []lists.Change, ended []membership.Ended, from position, includeEnded bool) []streamEntry {
+	var filtered []membership.Ended
+	if includeEnded {
+		for _, e := range ended {
+			if (position{seq: e.Seq, id: e.ListID}).after(from) {
+				filtered = append(filtered, e)
+			}
+		}
+	}
+	out := make([]streamEntry, 0, len(changes)+len(filtered))
+	i, j := 0, 0
+	for i < len(changes) && j < len(filtered) {
+		cp := position{seq: changes[i].Seq, id: changes[i].ID}
+		ep := position{seq: filtered[j].Seq, id: filtered[j].ListID}
+		if ep.after(cp) {
+			c := changes[i]
+			out = append(out, streamEntry{pos: cp, change: &c})
+			i++
+		} else {
+			e := filtered[j]
+			out = append(out, streamEntry{pos: ep, ended: &e})
+			j++
+		}
+	}
+	for ; i < len(changes); i++ {
+		c := changes[i]
+		out = append(out, streamEntry{pos: position{seq: c.Seq, id: c.ID}, change: &c})
+	}
+	for ; j < len(filtered); j++ {
+		e := filtered[j]
+		out = append(out, streamEntry{pos: position{seq: e.Seq, id: e.ListID}, ended: &e})
+	}
+	return out
+}
+
 // pull reads, inside tx, the changes past from that userID should see: the
 // Lists they joined (package membership), those Lists' changes (package
-// lists) and the names of the Users the Items mention (package identity).
-func (s *Service) pull(ctx context.Context, tx pgx.Tx, userID uuid.UUID, from position, limit int) (Changes, error) {
+// lists), ended memberships (except on an initial pull), and the names of the
+// Users the Items mention (package identity).
+func (s *Service) pull(
+	ctx context.Context, tx pgx.Tx, userID uuid.UUID, from cursor, limit int,
+) (Changes, error) {
 	joined, err := s.members.JoinedIn(ctx, tx, userID)
 	if err != nil {
 		return Changes{}, err
 	}
-	changes, err := s.lists.ChangesIn(ctx, tx, joined, from.seq, from.id, limit+1)
+	ended, err := s.members.EndedIn(ctx, tx, userID)
 	if err != nil {
 		return Changes{}, err
 	}
+	changes, err := s.lists.ChangesIn(ctx, tx, joined, from.pos.seq, from.pos.id, limit+1)
+	if err != nil {
+		return Changes{}, err
+	}
+	entries := mergeStream(changes, ended, from.pos, !from.initial)
 	out := Changes{Items: []Item{}, History: []HistoryEntry{}, Tombstones: []Tombstone{}}
-	if len(changes) > limit {
-		changes, out.HasMore = changes[:limit], true
+	if len(entries) > limit {
+		entries, out.HasMore = entries[:limit], true
 	}
-	names, err := s.identity.DisplayNamesIn(ctx, tx, mentioned(changes))
+	pageChanges := make([]lists.Change, 0, len(entries))
+	for _, e := range entries {
+		if e.change != nil {
+			pageChanges = append(pageChanges, *e.change)
+		}
+	}
+	names, err := s.identity.DisplayNamesIn(ctx, tx, mentioned(pageChanges))
 	if err != nil {
 		return Changes{}, err
 	}
-	ref := func(id uuid.UUID) UserRef { return UserRef{ID: id, DisplayName: names[id]} }
-	last := from
-	for _, c := range changes {
-		last = position{seq: c.Seq, id: c.ID}
+	membersByList, err := s.members.MembersOfIn(ctx, tx, listsIn(pageChanges))
+	if err != nil {
+		return Changes{}, err
+	}
+	activeByList := make(map[uuid.UUID]map[uuid.UUID]bool, len(membersByList))
+	for listID, ms := range membersByList {
+		set := make(map[uuid.UUID]bool, len(ms))
+		for _, m := range ms {
+			set[m.UserID] = true
+		}
+		activeByList[listID] = set
+	}
+	ref := func(listID, id uuid.UUID) UserRef {
+		if !activeByList[listID][id] {
+			return UserRef{ID: id, DisplayName: "", FormerMember: true}
+		}
+		return UserRef{ID: id, DisplayName: names[id]}
+	}
+	last := from.pos
+	for _, entry := range entries {
+		last = entry.pos
+		if entry.ended != nil {
+			reason, err := tombstoneReason(entry.ended.Reason)
+			if err != nil {
+				return Changes{}, err
+			}
+			out.Tombstones = append(out.Tombstones, Tombstone{Type: TombstoneList, ID: entry.ended.ListID, Reason: reason})
+			continue
+		}
+		c := *entry.change
 		switch c.Kind {
 		case lists.ListDeleted:
-			out.Tombstones = append(out.Tombstones, Tombstone{Type: TombstoneList, ID: c.ID})
+			out.Tombstones = append(out.Tombstones, Tombstone{
+				Type:   TombstoneList,
+				ID:     c.ID,
+				Reason: TombstoneReasonDeleted,
+			})
 		case lists.ItemRemoved:
 			out.Tombstones = append(out.Tombstones, Tombstone{Type: TombstoneItem, ID: c.ID, ListID: c.ListID})
 		case lists.HistoryRecorded:
@@ -189,25 +323,44 @@ func (s *Service) pull(ctx context.Context, tx pgx.Tx, userID uuid.UUID, from po
 			out.History = append(out.History, HistoryEntry{
 				ItemID: h.ItemID, ListID: h.ListID, Name: h.Name,
 				Quantity: h.Quantity, Unit: h.Unit, Note: h.Note,
-				ClearedAt: h.ClearedAt, ClearedBy: ref(h.ClearedBy),
+				ClearedAt: h.ClearedAt, ClearedBy: ref(h.ListID, h.ClearedBy),
 			})
 		case lists.ItemChanged:
 			it := c.Item
 			item := Item{
 				ID: it.ID, ListID: it.ListID, Name: it.Name,
 				Quantity: it.Quantity, Unit: it.Unit, Note: it.Note,
-				AddedBy: ref(it.AddedBy), AddedAt: it.AddedAt,
+				AddedBy: ref(it.ListID, it.AddedBy), AddedAt: it.AddedAt,
 				CheckedAt: it.CheckedAt, UpdatedAt: it.UpdatedAt,
 			}
 			if it.CheckedBy != nil {
-				by := ref(*it.CheckedBy)
+				by := ref(it.ListID, *it.CheckedBy)
 				item.CheckedBy = &by
 			}
 			out.Items = append(out.Items, item)
 		}
 	}
-	out.Cursor = last.String()
+	if from.initial && !out.HasMore {
+		for _, e := range ended {
+			ep := position{seq: e.Seq, id: e.ListID}
+			if ep.after(last) {
+				last = ep
+			}
+		}
+	}
+	out.Cursor = cursor{pos: last, initial: from.initial && out.HasMore}.String()
 	return out, nil
+}
+
+// tombstoneReason is why a device loses a List whose membership ended for reason.
+func tombstoneReason(reason membership.RemovalReason) (TombstoneReason, error) {
+	switch reason {
+	case membership.RemovalRemoved:
+		return TombstoneReasonRemoved, nil
+	case membership.RemovalLeft:
+		return TombstoneReasonLeft, nil
+	}
+	return "", fmt.Errorf("unknown membership removal reason %q", reason)
 }
 
 // mentioned returns the Users who added or checked the Items in changes, or
@@ -231,6 +384,22 @@ func mentioned(changes []lists.Change) []uuid.UUID {
 		add(c.Item.AddedBy)
 		if c.Item.CheckedBy != nil {
 			add(*c.Item.CheckedBy)
+		}
+	}
+	return ids
+}
+
+// listsIn returns the distinct List IDs of Items and History entries in changes.
+func listsIn(changes []lists.Change) []uuid.UUID {
+	seen := map[uuid.UUID]bool{}
+	var ids []uuid.UUID
+	for _, c := range changes {
+		if c.Item == nil && c.History == nil {
+			continue
+		}
+		if !seen[c.ListID] {
+			seen[c.ListID] = true
+			ids = append(ids, c.ListID)
 		}
 	}
 	return ids

@@ -284,9 +284,13 @@ func (s *Service) lockForItems(ctx context.Context, tx pgx.Tx, userID, listID uu
 		return wrap("lock for items", err)
 	}
 	// Under the lock, so the answer holds for the caller's whole change.
-	if _, err := s.members.RoleIn(ctx, tx, listID, userID); errors.Is(err, membership.ErrNotAMember) {
+	_, err = s.members.AccessIn(ctx, tx, listID, userID)
+	switch {
+	case errors.Is(err, membership.ErrFormerMember):
+		return ErrNotAMember
+	case errors.Is(err, membership.ErrNotAMember):
 		return ErrNotFound
-	} else if err != nil {
+	case err != nil:
 		return err
 	}
 	if deletedAt != nil {

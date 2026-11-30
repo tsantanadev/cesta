@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../../l10n/app_localizations.dart';
+import '../members/member_label.dart';
 import '../ui/components.dart';
 import 'item_form.dart';
 import 'items_store.dart';
@@ -21,9 +22,17 @@ void showOpenedItem(BuildContext context, {required ItemsStore items, required S
         submitLabel: l10n.itemSave,
         initial: item.details,
         details: [
-          item.addedBy.id == me.id ? l10n.itemAddedByYou : l10n.itemAddedBy(item.addedBy.displayName),
+          switch (memberLabel(item.addedBy, formerMember: item.addedByFormerMember, myId: me.id)) {
+            MemberLabel.you => l10n.itemAddedByYou,
+            MemberLabel.formerMember => l10n.itemAddedBy(l10n.formerMember),
+            MemberLabel.name => l10n.itemAddedBy(item.addedBy.displayName),
+          },
           if (item.checkedBy case final checkedBy?)
-            checkedBy.id == me.id ? l10n.itemCheckedByYou : l10n.itemCheckedBy(checkedBy.displayName),
+            switch (memberLabel(checkedBy, formerMember: item.checkedByFormerMember, myId: me.id)) {
+              MemberLabel.you => l10n.itemCheckedByYou,
+              MemberLabel.formerMember => l10n.itemCheckedBy(l10n.formerMember),
+              MemberLabel.name => l10n.itemCheckedBy(checkedBy.displayName),
+            },
         ],
         onSubmit: (draft) => unawaited(items.update(item, by: me, details: draft)),
         onRemove: () => unawaited(_remove(context, items, item, me)),
