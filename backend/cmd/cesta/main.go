@@ -33,6 +33,8 @@ import (
 	"syscall"
 	"time"
 
+	"go.opentelemetry.io/otel"
+
 	"github.com/tsantanadev/cesta/backend/internal/app"
 	"github.com/tsantanadev/cesta/backend/internal/platform/auth/firebase"
 	"github.com/tsantanadev/cesta/backend/internal/platform/db"
@@ -199,6 +201,9 @@ func serve(ctx context.Context, logger *slog.Logger) error {
 		return err
 	}
 	defer pool.Close()
+	if err := telemetry.ObserveDBPool(otel.GetMeterProvider(), pool); err != nil {
+		return err
+	}
 
 	srv := &http.Server{
 		Addr: net.JoinHostPort("", port),
