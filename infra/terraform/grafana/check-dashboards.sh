@@ -5,8 +5,19 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
+if ! command -v jq >/dev/null; then
+  echo "check-dashboards.sh: jq is required but not installed"
+  exit 1
+fi
+
 if (($# == 0)); then
+  shopt -s nullglob
   set -- dashboards/*.json
+  shopt -u nullglob
+  if (($# == 0)); then
+    echo "check-dashboards.sh: no dashboards found in dashboards/"
+    exit 1
+  fi
 fi
 
 # Each rule emits zero or more problem strings for the dashboard on stdin.
@@ -106,15 +117,27 @@ explore_links_filter_env,
 explore_links_use_datasource_vars
 JQ
 
+# Prints each line of $2 prefixed with "$1: ".
+prefix_lines() {
+  local line
+  while IFS= read -r line; do
+    printf '%s: %s\n' "$1" "$line"
+  done <<<"$2"
+}
+
 status=0
 for f in "$@"; do
-  if ! problems=$(jq -r "$rules" "$f"); then
+  if [[ ! -f $f || ! -r $f ]]; then
+    echo "$f: cannot read file"
+    status=1
+  elif ! jq empty "$f" 2>/dev/null; then
     echo "$f: not valid JSON"
     status=1
-    continue
-  fi
-  if [[ -n $problems ]]; then
-    sed "s|^|$f: |" <<<"$problems"
+  elif ! problems=$(jq -r "$rules" "$f" 2>&1); then
+    prefix_lines "$f" "check failed: $problems"
+    status=1
+  elif [[ -n $problems ]]; then
+    prefix_lines "$f" "$problems"
     status=1
   fi
 done
