@@ -59,12 +59,11 @@ const RestoreWindow = 30 * 24 * time.Hour
 
 // Summary is a List as one of its Members sees it.
 type Summary struct {
-	ID          uuid.UUID
-	Name        string
-	Role        membership.Role
-	MemberCount int
-	Members     []membership.Member
-	CreatedAt   time.Time
+	ID        uuid.UUID
+	Name      string
+	Role      membership.Role
+	Members   []membership.Member
+	CreatedAt time.Time
 }
 
 // Deleted is a deleted List its Owner can still restore.
@@ -188,8 +187,7 @@ func (s *Service) Mine(ctx context.Context, userID uuid.UUID) ([]Summary, error)
 		if err := row.Scan(&l.ID, &l.Name, &l.CreatedAt); err != nil {
 			return Summary{}, err
 		}
-		m := byList[l.ID]
-		l.Role, l.MemberCount = m.Role, m.MemberCount
+		l.Role = byList[l.ID].Role
 		return l, nil
 	})
 	if err != nil {
@@ -210,7 +208,6 @@ func (s *Service) Mine(ctx context.Context, userID uuid.UUID) ([]Summary, error)
 			continue
 		}
 		l.Members = ms
-		l.MemberCount = len(ms)
 		kept = append(kept, l)
 	}
 	return kept, nil
@@ -443,22 +440,16 @@ func (s *Service) restorable(deletedAt time.Time) bool {
 // Get returns listID as userID sees it, or ErrNotFound if userID is not a
 // Member (or it was purged since the caller's change committed).
 func (s *Service) Get(ctx context.Context, userID, listID uuid.UUID) (Summary, error) {
-	role, err := s.members.RoleOf(ctx, listID, userID)
-	if errors.Is(err, membership.ErrNotAMember) {
-		return Summary{}, ErrNotFound
-	}
-	if err != nil {
-		return Summary{}, err
-	}
 	byList, err := s.members.MembersOf(ctx, []uuid.UUID{listID})
 	if err != nil {
 		return Summary{}, err
 	}
 	ms := byList[listID]
-	if len(ms) == 0 {
+	role, ok := roleOfMember(ms, userID)
+	if !ok {
 		return Summary{}, ErrNotFound
 	}
-	l := Summary{ID: listID, Role: role, MemberCount: len(ms), Members: ms}
+	l := Summary{ID: listID, Role: role, Members: ms}
 	err = s.db.QueryRow(ctx, "SELECT name, created_at FROM lists WHERE id = $1", listID).Scan(&l.Name, &l.CreatedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Summary{}, ErrNotFound
@@ -467,6 +458,15 @@ func (s *Service) Get(ctx context.Context, userID, listID uuid.UUID) (Summary, e
 		return Summary{}, wrap("read", err)
 	}
 	return l, nil
+}
+
+func roleOfMember(ms []membership.Member, userID uuid.UUID) (membership.Role, bool) {
+	for _, m := range ms {
+		if m.UserID == userID {
+			return m.Role, true
+		}
+	}
+	return "", false
 }
 
 // Members returns the active Members of listID, which userID must be an active
@@ -478,9 +478,12 @@ func (s *Service) Members(ctx context.Context, userID, listID uuid.UUID) ([]memb
 			if _, err := live(s.member(ctx, tx, readList, userID, listID)); err != nil {
 				return err
 			}
-			var err error
-			ms, err = s.members.MembersIn(ctx, tx, listID)
-			return err
+			byList, err := s.members.MembersOfIn(ctx, tx, []uuid.UUID{listID})
+			if err != nil {
+				return err
+			}
+			ms = byList[listID]
+			return nil
 		})
 	if err != nil {
 		return nil, wrap("members", err)

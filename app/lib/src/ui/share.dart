@@ -99,16 +99,15 @@ class CesShareQrCode extends StatelessWidget {
 }
 
 /// Fill and ink colours for a Member avatar at [index] in display order
-/// (Owner at 0 on Banana, then contrasting rotations in light and dark modes).
+/// (Owner at 0 on Banana, then alternating Editor fills in light and dark modes).
 (Color, Color) _avatarColors(BuildContext context, int index) {
   final scheme = Theme.of(context).colorScheme;
   final palette = context.palette;
+  if (index == 0) return (palette.toBuy, palette.onToBuy);
   final dark = scheme.brightness == Brightness.dark;
-  return switch (index % 3) {
-    0 => (palette.toBuy, palette.onToBuy),
-    1 => dark ? (scheme.primary, scheme.onPrimary) : (scheme.onSurface, scheme.surfaceContainerLowest),
-    _ => dark ? (scheme.onSurface, scheme.surface) : (scheme.primary, scheme.onPrimary),
-  };
+  return index.isOdd
+      ? (dark ? (scheme.primary, scheme.onPrimary) : (scheme.onSurface, scheme.surfaceContainerLowest))
+      : (dark ? (scheme.onSurface, scheme.surface) : (scheme.primary, scheme.onPrimary));
 }
 
 /// A round avatar with a person's [initials] (Figma "Avatar" 3:62).

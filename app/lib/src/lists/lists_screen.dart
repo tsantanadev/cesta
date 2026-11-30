@@ -167,7 +167,6 @@ class _ListsScreenState extends State<ListsScreen> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final cardSurface = Theme.of(context).colorScheme.surfaceContainerLowest;
     return ListenableBuilder(
       listenable: Listenable.merge([_lists, widget.session]),
       builder: (context, _) {
@@ -195,7 +194,7 @@ class _ListsScreenState extends State<ListsScreen> {
                     ? CesAvatarStack(
                         names: [for (final m in list.members) m.displayName],
                         totalCount: list.memberCount,
-                        borderColor: cardSurface,
+                        onCard: true,
                       )
                     : null,
                 onTap: () => unawaited(context.push(Routes.list(list.id))),

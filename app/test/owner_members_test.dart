@@ -1,5 +1,6 @@
+import 'package:cesta/src/ui/tokens.dart' show CestaColors;
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_ui/material_ui.dart' show ThemeMode;
+import 'package:material_ui/material_ui.dart' show BoxDecoration, Color, Container, ThemeMode;
 
 import 'harness/harness.dart';
 
@@ -109,6 +110,42 @@ void main() {
         findsOneWidget,
       );
     });
+
+    for (final mode in [ThemeMode.light, ThemeMode.dark]) {
+      testWidgets('reserves Banana avatar fill for the Owner and alternates Editor fills in ${mode.name} mode', (
+        tester,
+      ) async {
+        final h = Harness(tester);
+        final ana = h.signedIn();
+        final bia = h.existingUser(email: 'bia@example.com', password: 'x', displayName: 'Bia Lima');
+        final carla = h.existingUser(email: 'carla@example.com', password: 'x', displayName: 'Carla Dias');
+        final diego = h.existingUser(email: 'diego@example.com', password: 'x', displayName: 'Diego Rocha');
+        final elena = h.existingUser(email: 'elena@example.com', password: 'x', displayName: 'Elena Costa');
+        h.api.addList(ana, name: 'Big party', sharedWith: [bia, carla, diego, elena]);
+
+        await h.pumpApp(themeMode: mode);
+        await h.openList('Big party');
+        await h.openShareList();
+
+        Color fillOf(String initials) {
+          final container = tester.widget<Container>(
+            find.ancestor(of: find.text(initials), matching: find.byType(Container)).first,
+          );
+          return (container.decoration! as BoxDecoration).color!;
+        }
+
+        final isDark = mode == ThemeMode.dark;
+        final ownerFill = isDark ? CestaColors.bananaDark : CestaColors.banana;
+        final oddEditorFill = isDark ? CestaColors.folhaDark : CestaColors.tinta;
+        final evenEditorFill = isDark ? CestaColors.tintaDark : CestaColors.folha;
+
+        expect(fillOf('AS'), ownerFill);
+        expect(fillOf('BL'), oddEditorFill);
+        expect(fillOf('CD'), evenEditorFill);
+        expect(fillOf('DR'), oddEditorFill);
+        expect(fillOf('EC'), evenEditorFill);
+      });
+    }
 
     testWidgets('confirming Remove member removes the Editor from Share list, 04 List top bar, and 03 Lists card', (
       tester,

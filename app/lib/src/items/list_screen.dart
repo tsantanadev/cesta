@@ -7,6 +7,7 @@ import '../../l10n/app_localizations.dart';
 import '../api/generated/cesta_api.dart';
 import '../lists/lists_controller.dart';
 import '../members/members.dart';
+import '../members/members_messages.dart';
 import '../routes.dart';
 import '../session/session_controller.dart';
 import '../sync/sync_engine.dart';
@@ -81,7 +82,7 @@ class _ListScreenState extends State<ListScreen> {
 
   ListSummary? get _list => widget.lists.lists.where((l) => l.id == widget.listId).firstOrNull;
 
-  List<MemberSummary> get _shownMembers => _members.isNotEmpty ? _members : (_list?.members ?? const []);
+  List<MemberSummary> get _shownMembers => shownMembers(_members, _list);
 
   void _setChecked(ShownItem item, bool checked) =>
       widget.session.asMe((me) => unawaited(widget.items.setChecked(item, checked: checked, by: me)));

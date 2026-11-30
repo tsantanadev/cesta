@@ -230,7 +230,6 @@ Future<bool> showCesConfirmSheet(
   required String body,
   required String confirmLabel,
   required String closeTooltip,
-  IconData? confirmIcon,
 }) async {
   var confirmed = false;
   await showCesItemSheet(
@@ -243,7 +242,7 @@ Future<bool> showCesConfirmSheet(
       children: [
         CesSheetText(body),
         const CesItemSheetGap(),
-        CesSheetItem(icon: confirmIcon, label: confirmLabel, destructive: true, onTap: () => confirmed = true),
+        CesSheetItem(label: confirmLabel, destructive: true, onTap: () => confirmed = true),
       ],
     ),
   );

@@ -55,8 +55,6 @@ var (
 type Membership struct {
 	ListID uuid.UUID
 	Role   Role
-	// MemberCount is how many Members the List has, including the Owner.
-	MemberCount int
 }
 
 // Member is one active Member of a List.
@@ -109,13 +107,9 @@ func (s *Service) Grant(ctx context.Context, tx pgx.Tx, listID, userID uuid.UUID
 	return nil
 }
 
-// RoleOf returns userID's Role on listID, or ErrNotAMember.
-func (s *Service) RoleOf(ctx context.Context, listID, userID uuid.UUID) (Role, error) {
-	return roleOf(ctx, s.db, listID, userID)
-}
-
-// RoleIn is RoleOf inside the caller's transaction tx, so the answer holds for
-// the rest of a change made under a lock the caller took on the List.
+// RoleIn returns userID's active Role on listID inside the caller's transaction
+// tx, or ErrNotAMember, so the answer holds for the rest of a change made under
+// a lock the caller took on the List.
 func (s *Service) RoleIn(ctx context.Context, tx pgx.Tx, listID, userID uuid.UUID) (Role, error) {
 	return roleOf(ctx, tx, listID, userID)
 }
@@ -219,16 +213,15 @@ func (s *Service) EndedIn(ctx context.Context, tx pgx.Tx, userID uuid.UUID) ([]E
 
 // Memberships returns every List userID is an active Member of, with their Role on it.
 func (s *Service) Memberships(ctx context.Context, userID uuid.UUID) ([]Membership, error) {
-	rows, err := s.db.Query(ctx, `
-		SELECT m.list_id, m.role, (SELECT count(*) FROM list_members c WHERE c.list_id = m.list_id AND c.removed_at IS NULL)
-		FROM list_members m WHERE m.user_id = $1 AND m.removed_at IS NULL`, userID)
+	rows, err := s.db.Query(ctx,
+		"SELECT list_id, role FROM list_members WHERE user_id = $1 AND removed_at IS NULL", userID)
 	if err != nil {
 		return nil, fmt.Errorf("membership: memberships: %w", err)
 	}
 	ms, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (Membership, error) {
 		var m Membership
 		var role string
-		err := row.Scan(&m.ListID, &role, &m.MemberCount)
+		err := row.Scan(&m.ListID, &role)
 		m.Role = Role(role)
 		return m, err
 	})
@@ -247,16 +240,6 @@ func (s *Service) MembersOf(ctx context.Context, listIDs []uuid.UUID) (map[uuid.
 // MembersOfIn is MembersOf inside the caller's transaction tx.
 func (s *Service) MembersOfIn(ctx context.Context, tx pgx.Tx, listIDs []uuid.UUID) (map[uuid.UUID][]Member, error) {
 	return membersOf(ctx, tx, listIDs)
-}
-
-// MembersIn returns the active Members of listID inside tx, ordered Owner
-// first and then Editors by joined_at ascending.
-func (s *Service) MembersIn(ctx context.Context, tx pgx.Tx, listID uuid.UUID) ([]Member, error) {
-	byList, err := membersOf(ctx, tx, []uuid.UUID{listID})
-	if err != nil {
-		return nil, err
-	}
-	return byList[listID], nil
 }
 
 func membersOf(ctx context.Context, q querier, listIDs []uuid.UUID) (map[uuid.UUID][]Member, error) {
@@ -287,11 +270,6 @@ func membersOf(ctx context.Context, q querier, listIDs []uuid.UUID) (map[uuid.UU
 		out[m.ListID] = append(out[m.ListID], m)
 	}
 	return out, nil
-}
-
-// Count returns how many active Members listID has.
-func (s *Service) Count(ctx context.Context, listID uuid.UUID) (int, error) {
-	return count(ctx, s.db, listID)
 }
 
 func count(ctx context.Context, q querier, listID uuid.UUID) (int, error) {

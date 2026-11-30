@@ -81,29 +81,17 @@ class _MembersScreenState extends State<MembersScreen> {
   }
 
   /// Opens the Leave list confirmation sheet (Figma "18b Leave list" 53:5313).
-  void _confirmLeave(String listName) {
+  Future<void> _confirmLeave(String listName) async {
     final l10n = AppLocalizations.of(context);
-    unawaited(
-      showCesItemSheet(
-        context,
-        title: l10n.membersLeaveTitle(listName),
-        closeTooltip: l10n.sheetClose,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            CesSheetText(l10n.membersLeaveBody),
-            const CesItemSheetGap(),
-            CesSheetItem(
-              icon: CesIcons.signOut,
-              label: l10n.membersLeaveList,
-              destructive: true,
-              onTap: () => unawaited(_leave()),
-            ),
-          ],
-        ),
-      ),
+    final confirmed = await showCesConfirmSheet(
+      context,
+      title: l10n.membersLeaveTitle(listName),
+      body: l10n.membersLeaveBody,
+      confirmLabel: l10n.membersLeaveList,
+      closeTooltip: l10n.sheetClose,
     );
+    if (!confirmed || !mounted) return;
+    await _leave();
   }
 
   Future<void> _leave() async {
@@ -119,11 +107,6 @@ class _MembersScreenState extends State<MembersScreen> {
     }
   }
 
-  String _roleLabel(AppLocalizations l10n, Role role) => switch (role) {
-    Role.owner => l10n.roleOwner,
-    Role.editor => l10n.roleEditor,
-  };
-
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
@@ -132,7 +115,7 @@ class _MembersScreenState extends State<MembersScreen> {
       listenable: widget.lists,
       builder: (context, _) {
         final listName = _list?.name ?? '';
-        final shown = _members.isNotEmpty ? _members : (_list?.members ?? const <MemberSummary>[]);
+        final shown = shownMembers(_members, _list);
         return CesCloseScaffold(
           title: l10n.membersTitle,
           onClose: () => context.canPop() ? context.pop() : context.go(Routes.list(widget.listId)),
@@ -155,8 +138,8 @@ class _MembersScreenState extends State<MembersScreen> {
                 CesMemberRow(
                   key: ValueKey(member.id),
                   initials: initialsOf(member.displayName),
-                  name: member.id == myId ? l10n.memberYou(member.displayName) : member.displayName,
-                  role: _roleLabel(l10n, member.role),
+                  name: memberDisplayName(l10n, member, myId),
+                  role: memberRoleLabel(l10n, member.role),
                   avatarIndex: index,
                 ),
               const CesGap.lg(),
@@ -164,7 +147,7 @@ class _MembersScreenState extends State<MembersScreen> {
                 label: l10n.membersLeaveList,
                 icon: CesIcons.signOut,
                 busy: _leaving,
-                onPressed: () => _confirmLeave(listName),
+                onPressed: () => unawaited(_confirmLeave(listName)),
               ),
             ],
           ],
