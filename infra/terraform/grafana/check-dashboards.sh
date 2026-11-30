@@ -45,16 +45,20 @@ def require_env_var:
 
 # Data sources are picked through ${prom}/${tempo}, so a dashboard works on any
 # stack. Grafana's built-in sources are the only other uids allowed.
-def allowed_uids:
+def allowed_datasource_uids:
   ["${prom}", "$prom", "${tempo}", "$tempo",
    "-- Grafana --", "grafana", "-- Mixed --", "-- Dashboard --"];
+
+# Input: the uid. $where is "" or e.g. " in link".
+def hardcoded_uid_problem($where):
+  "hard-coded data-source uid \(tojson)\($where): use ${prom} or ${tempo}";
 
 def no_hardcoded_datasources:
   [.. | objects | select(has("datasource")) | .datasource
    | if type == "object" then .uid elif type == "string" then . else empty end
-   | select(. != null and (IN(allowed_uids[]) | not))]
+   | select(. != null and (IN(allowed_datasource_uids[]) | not))]
   | unique[]
-  | "hard-coded data-source uid \(tojson): use ${prom} or ${tempo}";
+  | hardcoded_uid_problem("");
 
 def no_export_cruft:
   (if .id != null then "top-level id must be null (strip it after exporting)" else empty end),
@@ -84,7 +88,7 @@ def exprs_filter_env:
   exprs | select(env_filtered | not)
   | "expr must filter deployment_environment_name=\"$env\" in every selector: \(.)";
 
-def exprs_use_bounded_labels:
+def no_unbounded_labels:
   exprs as $e
   | unbounded_labels[] as $label
   | select($e | test("\\b\($label)\\b"))
@@ -102,9 +106,9 @@ def explore_links_filter_env:
 # or "uid":"<uid>".
 def explore_links_use_datasource_vars:
   [explore_links | scan("\"(?:datasource|uid)\"\\s*:\\s*\"([^\"]*)\"")[0]
-   | select(IN(allowed_uids[]) | not)]
+   | select(IN(allowed_datasource_uids[]) | not)]
   | unique[]
-  | "hard-coded data-source uid \(tojson) in link: use ${prom} or ${tempo}";
+  | hardcoded_uid_problem(" in link");
 
 require_datasource_var("prom"; "prometheus"),
 require_datasource_var("tempo"; "tempo"),
@@ -112,7 +116,7 @@ require_env_var,
 no_hardcoded_datasources,
 no_export_cruft,
 exprs_filter_env,
-exprs_use_bounded_labels,
+no_unbounded_labels,
 explore_links_filter_env,
 explore_links_use_datasource_vars
 JQ

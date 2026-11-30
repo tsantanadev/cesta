@@ -59,7 +59,7 @@
           "title": "Nested",
           "datasource": {
             "type": "prometheus",
-            "uid": "P1809F7CD0C75ACF3"
+            "uid": "not-a-real-uid"
           },
           "targets": [
             {
@@ -104,5 +104,5 @@
       }
     ]
   },
-  "_expect": "hard-coded data-source uid \"P1809F7CD0C75ACF3\""
+  "_expect": "hard-coded data-source uid \"not-a-real-uid\""
 }
