@@ -194,3 +194,73 @@ func TestARetriedMutationIsCountedOnlyAsReplayed(t *testing.T) {
 		"outcome=replayed,type=item_update":                       1,
 	})
 }
+
+// histogram returns metric name as a histogram of N, keyed by its data points' attributes.
+func histogram[N int64 | float64](t *testing.T, reader *sdkmetric.ManualReader, name string) map[string]metricdata.HistogramDataPoint[N] {
+	t.Helper()
+	data, ok := syncMetrics(t, reader)[name]
+	if !ok {
+		t.Fatalf("%s was not recorded", name)
+	}
+	h, ok := data.(metricdata.Histogram[N])
+	if !ok {
+		t.Fatalf("%s = %T, want %T", name, data, h)
+	}
+	out := map[string]metricdata.HistogramDataPoint[N]{}
+	for _, dp := range h.DataPoints {
+		out[attrs(dp.Attributes)] = dp
+	}
+	return out
+}
+
+// requireObserved fails t unless dp holds exactly want, in any order.
+func requireObserved[N int64 | float64](t *testing.T, name string, dp metricdata.HistogramDataPoint[N], want ...N) {
+	t.Helper()
+	var sum N
+	for _, v := range want {
+		sum += v
+	}
+	if dp.Count != uint64(len(want)) || dp.Sum != sum {
+		t.Fatalf("%s: count %d sum %v, want %v", name, dp.Count, dp.Sum, want)
+	}
+}
+
+func TestEachPushRecordsHowManyMutationsItCarried(t *testing.T) {
+	srv, reader := meteredServer(t)
+	ana := srv.As(testkit.Ana)
+	createList(t, ana, groceriesID, "Groceries")
+
+	pushOK(t, ana, createItem(groceriesID, milkID, `{"name": "Milk"}`), createItem(groceriesID, breadID, `{"name": "Bread"}`))
+	pushOK(t, ana, deleteItem(milkID))
+
+	sizes := histogram[int64](t, reader, "cesta.sync.push.batch_size")
+	if len(sizes) != 1 {
+		t.Fatalf("cesta.sync.push.batch_size points = %v, want one, without attributes", sizes)
+	}
+	requireObserved(t, "cesta.sync.push.batch_size", sizes[""], 2, 1)
+}
+
+func TestEachMutationRecordsHowLongItWaitedOnTheDevice(t *testing.T) {
+	srv, reader := meteredServer(t)
+	ana := srv.As(testkit.Ana)
+	createList(t, ana, groceriesID, "Groceries")
+	// The server receives everything at 09:00.
+	offline := createItem(groceriesID, milkID, `{"name": "Milk"}`)
+	offline.id, offline.at = "0190a3b4-7c5d-7e6f-8a9b-00000000a003", "2026-03-01T09:00:00Z"
+	skewed := updateItem(milkID, `{"name": "Oat milk"}`)
+	skewed.at = "2026-03-02T09:30:00Z" // a device clock running ahead
+	missing := deleteItem(breadID)
+	missing.at = "2026-03-02T08:59:30Z"
+
+	results := push(t, ana, offline, skewed, missing)
+	push(t, ana, offline) // a replay waited no further
+
+	requireRejected(t, results[2], "item_not_found")
+	delay := histogram[float64](t, reader, "cesta.sync.mutation.delay")
+	if len(delay) != 3 {
+		t.Fatalf("cesta.sync.mutation.delay points = %v, want one per type", delay)
+	}
+	requireObserved(t, "item_create delay", delay["type=item_create"], 24*60*60)
+	requireObserved(t, "item_update delay (clamped)", delay["type=item_update"], 0)
+	requireObserved(t, "item_delete delay", delay["type=item_delete"], 30)
+}

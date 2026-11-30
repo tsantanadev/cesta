@@ -128,6 +128,7 @@ func (s *Service) Push(ctx context.Context, userID uuid.UUID, ms []Mutation) ([]
 			return nil, ErrInvalidBatch
 		}
 	}
+	s.metrics.push(ctx, len(ms))
 	out := make([]Result, 0, len(ms))
 	for _, m := range ms {
 		r, err := s.pushOne(ctx, userID, m)
@@ -144,6 +145,7 @@ func (s *Service) Push(ctx context.Context, userID uuid.UUID, ms []Mutation) ([]
 func (s *Service) pushOne(ctx context.Context, userID uuid.UUID, m Mutation) (Result, error) {
 	var res Result
 	var replayed bool
+	var receivedAt time.Time
 	err := pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
 		// Serialize concurrent retries of the same mutation.
 		if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock(hashtextextended('sync:mutation:' || $1 || ':' || $2, 0))",
@@ -156,6 +158,7 @@ func (s *Service) pushOne(ctx context.Context, userID uuid.UUID, m Mutation) (Re
 			return err
 		}
 		now := s.clock.Now()
+		receivedAt = now
 		res, err = s.apply(ctx, tx, userID, m, now)
 		if err != nil {
 			return err
@@ -174,7 +177,7 @@ func (s *Service) pushOne(ctx context.Context, userID uuid.UUID, m Mutation) (Re
 	if err != nil {
 		return Result{}, fmt.Errorf("sync: push: %w", err)
 	}
-	s.metrics.mutation(ctx, m.Type, res, replayed)
+	s.metrics.mutation(ctx, m, res, replayed, receivedAt)
 	return res, nil
 }
 
