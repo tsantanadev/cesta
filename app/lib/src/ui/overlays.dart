@@ -106,19 +106,13 @@ Future<void> showCesSheet(
   ),
 );
 
-/// One action row in a [showCesSheet] menu (Figma 32:1530 / 32:1534): 56 dp
-/// tall, 16 dp radius, Alface fill, 24 dp icon and 16 dp SemiBold label.
-/// Tapping it closes the menu, then runs [onTap].
+/// One action row in a [showCesSheet] or [showCesConfirmSheet] (Figma 32:1530 /
+/// 32:1534 / 53:5145): 56 dp tall, 16 dp radius, Alface fill, optional 24 dp
+/// icon and 16 dp SemiBold label. Tapping it closes the sheet, then runs [onTap].
 class CesSheetItem extends StatelessWidget {
-  const CesSheetItem({
-    super.key,
-    required this.icon,
-    required this.label,
-    required this.onTap,
-    this.destructive = false,
-  });
+  const CesSheetItem({super.key, this.icon, required this.label, required this.onTap, this.destructive = false});
 
-  final IconData icon;
+  final IconData? icon;
   final String label;
   final VoidCallback onTap;
 
@@ -146,8 +140,7 @@ class CesSheetItem extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
             child: Row(
               children: [
-                Icon(icon, size: 24, color: foreground),
-                const SizedBox(width: 14),
+                if (icon case final icon?) ...[Icon(icon, size: 24, color: foreground), const SizedBox(width: 14)],
                 Expanded(
                   child: Text(
                     label,
@@ -227,6 +220,35 @@ Future<void> showCesItemSheet(
   builder: (context) =>
       _CesSheet(title: title, closeTooltip: closeTooltip, sectionGap: CesItemSheetGap.height, child: child),
 );
+
+/// Shows a destructive confirmation bottom sheet (Figma "17 Remove member"
+/// 53:5145, "18b Leave list" 53:5313): [title], muted [body], and a destructive
+/// [confirmLabel] action row. Returns true when confirmed, false if dismissed.
+Future<bool> showCesConfirmSheet(
+  BuildContext context, {
+  required String title,
+  required String body,
+  required String confirmLabel,
+  required String closeTooltip,
+  IconData? confirmIcon,
+}) async {
+  var confirmed = false;
+  await showCesItemSheet(
+    context,
+    title: title,
+    closeTooltip: closeTooltip,
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        CesSheetText(body),
+        const CesItemSheetGap(),
+        CesSheetItem(icon: confirmIcon, label: confirmLabel, destructive: true, onTap: () => confirmed = true),
+      ],
+    ),
+  );
+  return confirmed;
+}
 
 /// The gap between the sections of an Item sheet (18 dp).
 class CesItemSheetGap extends StatelessWidget {

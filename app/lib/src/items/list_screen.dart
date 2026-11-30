@@ -45,12 +45,14 @@ class ListScreen extends StatefulWidget {
 
 class _ListScreenState extends State<ListScreen> {
   List<ShownItem> _shown = const [];
-  Set<String> _memberIds = const {};
+  List<MemberSummary> _members = const [];
   int _pending = 0;
   bool _loaded = false;
   StreamSubscription<List<ShownItem>>? _itemsSub;
   StreamSubscription<List<MemberSummary>>? _membersSub;
   StreamSubscription<int>? _pendingSub;
+
+  Set<String> get _memberIds => {for (final m in _members) m.id};
 
   @override
   void initState() {
@@ -63,9 +65,7 @@ class _ListScreenState extends State<ListScreen> {
             _loaded = true;
           }),
         );
-    _membersSub = widget.members
-        .watch(widget.listId)
-        .listen((ms) => setState(() => _memberIds = {for (final m in ms) m.id}));
+    _membersSub = widget.members.watch(widget.listId).listen((ms) => setState(() => _members = ms));
     _pendingSub = widget.items.watchPendingCount(widget.listId).listen((n) => setState(() => _pending = n));
     // Show what other Members changed since the last sync (story 43).
     unawaited(widget.sync.sync());
@@ -80,6 +80,8 @@ class _ListScreenState extends State<ListScreen> {
   }
 
   ListSummary? get _list => widget.lists.lists.where((l) => l.id == widget.listId).firstOrNull;
+
+  List<MemberSummary> get _shownMembers => _members.isNotEmpty ? _members : (_list?.members ?? const []);
 
   void _setChecked(ShownItem item, bool checked) =>
       widget.session.asMe((me) => unawaited(widget.items.setChecked(item, checked: checked, by: me)));
@@ -145,13 +147,28 @@ class _ListScreenState extends State<ListScreen> {
                       // is nothing under it: back goes to the Lists.
                       CesBackButton(onPressed: () => context.canPop() ? context.pop() : context.go(Routes.home)),
                       const Spacer(),
+                      if (_shownMembers.isNotEmpty)
+                        CesAvatarStack(
+                          names: [for (final m in _shownMembers) m.displayName],
+                          totalCount: _list?.memberCount ?? _shownMembers.length,
+                          tooltip: l10n.membersTitle,
+                          onTap: () => unawaited(
+                            context.push(
+                              _list?.role == Role.owner
+                                  ? Routes.shareList(widget.listId)
+                                  : Routes.listMembers(widget.listId),
+                            ),
+                          ),
+                        ),
                       // Only the Owner shares the List (Figma "Share" 4:163).
-                      if (_list?.role == Role.owner)
+                      if (_list?.role == Role.owner) ...[
+                        if (_shownMembers.isNotEmpty) const SizedBox(width: 12),
                         CesTopBarButton(
                           icon: CesIcons.share,
                           tooltip: l10n.shareTitle,
                           onPressed: () => unawaited(context.push(Routes.shareList(widget.listId))),
                         ),
+                      ],
                     ],
                   ),
                 ),

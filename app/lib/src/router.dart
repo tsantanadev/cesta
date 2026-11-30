@@ -141,8 +141,13 @@ GoRouter buildRouter({
         ),
         GoRoute(
           path: 'share',
-          builder: (_, state) =>
-              ShareListScreen(listId: state.pathParameters['listId']!, lists: lists, sharing: sharing),
+          builder: (_, state) => ShareListScreen(
+            listId: state.pathParameters['listId']!,
+            session: session,
+            lists: lists,
+            sharing: sharing,
+            members: members,
+          ),
         ),
       ],
     ),

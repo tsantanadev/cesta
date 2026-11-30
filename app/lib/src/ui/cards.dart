@@ -68,6 +68,7 @@ class CesListCard extends StatelessWidget {
     super.key,
     required this.name,
     required this.subtitle,
+    this.footer,
     this.action,
     this.trailing = const [],
     this.onTap,
@@ -75,6 +76,9 @@ class CesListCard extends StatelessWidget {
 
   final String name;
   final String subtitle;
+
+  /// Optional widget below [subtitle], e.g. a [CesAvatarStack].
+  final Widget? footer;
   final Widget? action;
   final List<Widget> trailing;
   final VoidCallback? onTap;
@@ -112,6 +116,7 @@ class CesListCard extends StatelessWidget {
                           color: theme.colorScheme.onSurfaceVariant,
                         ),
                       ),
+                      if (footer case final footer?) ...[const SizedBox(height: 10), footer],
                     ],
                   ),
                 ),

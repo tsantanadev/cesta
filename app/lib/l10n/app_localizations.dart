@@ -536,6 +536,18 @@ abstract class AppLocalizations {
   /// **'Only you'**
   String get listsOnlyYou;
 
+  /// Subtitle of a List shared with one other Member.
+  ///
+  /// In en, this message translates to:
+  /// **'Shared with {name}'**
+  String listsSharedWithOne(String name);
+
+  /// Subtitle of a List shared with two other Members.
+  ///
+  /// In en, this message translates to:
+  /// **'Shared with {first} and {second}'**
+  String listsSharedWithTwo(String first, String second);
+
   /// Subtitle of a List the User owns and shared; count is the other Members.
   ///
   /// In en, this message translates to:
@@ -1189,6 +1201,78 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Former member'**
   String get listCheckedByFormerMember;
+
+  /// Title of the Editor Members screen (18), and tooltip of the overlapping Member avatars on a List's top bar.
+  ///
+  /// In en, this message translates to:
+  /// **'Members'**
+  String get membersTitle;
+
+  /// How the signed-in User's own row is labelled in a List's Member list.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} (you)'**
+  String memberYou(String name);
+
+  /// Role label for the List's Owner.
+  ///
+  /// In en, this message translates to:
+  /// **'Owner'**
+  String get roleOwner;
+
+  /// Role label for a List Editor.
+  ///
+  /// In en, this message translates to:
+  /// **'Editor'**
+  String get roleEditor;
+
+  /// Tooltip of the subtle remove button on an Editor's row on Share list.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove {name}'**
+  String memberRemoveTooltip(String name);
+
+  /// Calm caption beneath the Member rows on Share list explaining that the Owner cannot leave.
+  ///
+  /// In en, this message translates to:
+  /// **'You own this list, so you can’t leave it. To get rid of it, delete it from Your lists.'**
+  String get shareOwnerCannotLeaveNote;
+
+  /// Title of the confirmation sheet when removing an Editor (Figma 17).
+  ///
+  /// In en, this message translates to:
+  /// **'Remove {name}?'**
+  String removeMemberTitle(String name);
+
+  /// Body of the confirmation sheet when removing an Editor (Figma 17).
+  ///
+  /// In en, this message translates to:
+  /// **'{name} will lose access to {listName}. Items they added stay on the list.'**
+  String removeMemberBody(String name, String listName);
+
+  /// Destructive action in the confirmation sheet that removes the Editor (Figma 17).
+  ///
+  /// In en, this message translates to:
+  /// **'Remove {name}'**
+  String removeMemberConfirm(String name);
+
+  /// Title of the Share list card when the List is at its Member limit (Figma 06d).
+  ///
+  /// In en, this message translates to:
+  /// **'This list is full'**
+  String get shareListFullTitle;
+
+  /// Body of the Share list card when the List is at its Member limit (Figma 06d).
+  ///
+  /// In en, this message translates to:
+  /// **'A list can have up to {limit} members. Remove someone to let another person join.'**
+  String shareListFullBody(int limit);
+
+  /// Members header on Share list when the List is at its Member limit (Figma 06d).
+  ///
+  /// In en, this message translates to:
+  /// **'{count} of {limit} members'**
+  String shareMemberCountOfLimit(int count, int limit);
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

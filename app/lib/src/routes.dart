@@ -18,6 +18,9 @@ abstract final class Routes {
   /// Share list (06) for a List.
   static String shareList(String listId) => '/lists/$listId/share';
 
+  /// Members (18) for a List (Editor view).
+  static String listMembers(String listId) => '/lists/$listId/members';
+
   /// The landing a Share link opens (`https://cesta.tsantana.dev/join/<token>`).
   static String shareLink(String token) => '/join/$token';
 
