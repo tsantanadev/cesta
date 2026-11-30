@@ -910,6 +910,315 @@ class KnownListsCompanion extends UpdateCompanion<KnownList> {
   }
 }
 
+class $KnownListMembersTable extends KnownListMembers with TableInfo<$KnownListMembersTable, KnownListMember> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $KnownListMembersTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _listIdMeta = const VerificationMeta('listId');
+  @override
+  late final GeneratedColumn<String> listId = GeneratedColumn<String>(
+    'list_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _userIdMeta = const VerificationMeta('userId');
+  @override
+  late final GeneratedColumn<String> userId = GeneratedColumn<String>(
+    'user_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _displayNameMeta = const VerificationMeta('displayName');
+  @override
+  late final GeneratedColumn<String> displayName = GeneratedColumn<String>(
+    'display_name',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  @override
+  late final GeneratedColumnWithTypeConverter<Role, String> role = GeneratedColumn<String>(
+    'role',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  ).withConverter<Role>($KnownListMembersTable.$converterrole);
+  static const VerificationMeta _joinedAtMeta = const VerificationMeta('joinedAt');
+  @override
+  late final GeneratedColumn<DateTime> joinedAt = GeneratedColumn<DateTime>(
+    'joined_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [listId, userId, displayName, role, joinedAt];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'known_list_members';
+  @override
+  VerificationContext validateIntegrity(Insertable<KnownListMember> instance, {bool isInserting = false}) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('list_id')) {
+      context.handle(_listIdMeta, listId.isAcceptableOrUnknown(data['list_id']!, _listIdMeta));
+    } else if (isInserting) {
+      context.missing(_listIdMeta);
+    }
+    if (data.containsKey('user_id')) {
+      context.handle(_userIdMeta, userId.isAcceptableOrUnknown(data['user_id']!, _userIdMeta));
+    } else if (isInserting) {
+      context.missing(_userIdMeta);
+    }
+    if (data.containsKey('display_name')) {
+      context.handle(_displayNameMeta, displayName.isAcceptableOrUnknown(data['display_name']!, _displayNameMeta));
+    } else if (isInserting) {
+      context.missing(_displayNameMeta);
+    }
+    if (data.containsKey('joined_at')) {
+      context.handle(_joinedAtMeta, joinedAt.isAcceptableOrUnknown(data['joined_at']!, _joinedAtMeta));
+    } else if (isInserting) {
+      context.missing(_joinedAtMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {listId, userId};
+  @override
+  KnownListMember map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return KnownListMember(
+      listId: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}list_id'])!,
+      userId: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}user_id'])!,
+      displayName: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}display_name'])!,
+      role: $KnownListMembersTable.$converterrole.fromSql(
+        attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}role'])!,
+      ),
+      joinedAt: attachedDatabase.typeMapping.read(DriftSqlType.dateTime, data['${effectivePrefix}joined_at'])!,
+    );
+  }
+
+  @override
+  $KnownListMembersTable createAlias(String alias) {
+    return $KnownListMembersTable(attachedDatabase, alias);
+  }
+
+  static TypeConverter<Role, String> $converterrole = const _RoleConverter();
+}
+
+class KnownListMember extends DataClass implements Insertable<KnownListMember> {
+  final String listId;
+  final String userId;
+  final String displayName;
+  final Role role;
+  final DateTime joinedAt;
+  const KnownListMember({
+    required this.listId,
+    required this.userId,
+    required this.displayName,
+    required this.role,
+    required this.joinedAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['list_id'] = Variable<String>(listId);
+    map['user_id'] = Variable<String>(userId);
+    map['display_name'] = Variable<String>(displayName);
+    {
+      map['role'] = Variable<String>($KnownListMembersTable.$converterrole.toSql(role));
+    }
+    map['joined_at'] = Variable<DateTime>(joinedAt);
+    return map;
+  }
+
+  KnownListMembersCompanion toCompanion(bool nullToAbsent) {
+    return KnownListMembersCompanion(
+      listId: Value(listId),
+      userId: Value(userId),
+      displayName: Value(displayName),
+      role: Value(role),
+      joinedAt: Value(joinedAt),
+    );
+  }
+
+  factory KnownListMember.fromJson(Map<String, dynamic> json, {ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return KnownListMember(
+      listId: serializer.fromJson<String>(json['listId']),
+      userId: serializer.fromJson<String>(json['userId']),
+      displayName: serializer.fromJson<String>(json['displayName']),
+      role: serializer.fromJson<Role>(json['role']),
+      joinedAt: serializer.fromJson<DateTime>(json['joinedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'listId': serializer.toJson<String>(listId),
+      'userId': serializer.toJson<String>(userId),
+      'displayName': serializer.toJson<String>(displayName),
+      'role': serializer.toJson<Role>(role),
+      'joinedAt': serializer.toJson<DateTime>(joinedAt),
+    };
+  }
+
+  KnownListMember copyWith({String? listId, String? userId, String? displayName, Role? role, DateTime? joinedAt}) =>
+      KnownListMember(
+        listId: listId ?? this.listId,
+        userId: userId ?? this.userId,
+        displayName: displayName ?? this.displayName,
+        role: role ?? this.role,
+        joinedAt: joinedAt ?? this.joinedAt,
+      );
+  KnownListMember copyWithCompanion(KnownListMembersCompanion data) {
+    return KnownListMember(
+      listId: data.listId.present ? data.listId.value : this.listId,
+      userId: data.userId.present ? data.userId.value : this.userId,
+      displayName: data.displayName.present ? data.displayName.value : this.displayName,
+      role: data.role.present ? data.role.value : this.role,
+      joinedAt: data.joinedAt.present ? data.joinedAt.value : this.joinedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('KnownListMember(')
+          ..write('listId: $listId, ')
+          ..write('userId: $userId, ')
+          ..write('displayName: $displayName, ')
+          ..write('role: $role, ')
+          ..write('joinedAt: $joinedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(listId, userId, displayName, role, joinedAt);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is KnownListMember &&
+          other.listId == this.listId &&
+          other.userId == this.userId &&
+          other.displayName == this.displayName &&
+          other.role == this.role &&
+          other.joinedAt == this.joinedAt);
+}
+
+class KnownListMembersCompanion extends UpdateCompanion<KnownListMember> {
+  final Value<String> listId;
+  final Value<String> userId;
+  final Value<String> displayName;
+  final Value<Role> role;
+  final Value<DateTime> joinedAt;
+  final Value<int> rowid;
+  const KnownListMembersCompanion({
+    this.listId = const Value.absent(),
+    this.userId = const Value.absent(),
+    this.displayName = const Value.absent(),
+    this.role = const Value.absent(),
+    this.joinedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  KnownListMembersCompanion.insert({
+    required String listId,
+    required String userId,
+    required String displayName,
+    required Role role,
+    required DateTime joinedAt,
+    this.rowid = const Value.absent(),
+  }) : listId = Value(listId),
+       userId = Value(userId),
+       displayName = Value(displayName),
+       role = Value(role),
+       joinedAt = Value(joinedAt);
+  static Insertable<KnownListMember> custom({
+    Expression<String>? listId,
+    Expression<String>? userId,
+    Expression<String>? displayName,
+    Expression<String>? role,
+    Expression<DateTime>? joinedAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (listId != null) 'list_id': listId,
+      if (userId != null) 'user_id': userId,
+      if (displayName != null) 'display_name': displayName,
+      if (role != null) 'role': role,
+      if (joinedAt != null) 'joined_at': joinedAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  KnownListMembersCompanion copyWith({
+    Value<String>? listId,
+    Value<String>? userId,
+    Value<String>? displayName,
+    Value<Role>? role,
+    Value<DateTime>? joinedAt,
+    Value<int>? rowid,
+  }) {
+    return KnownListMembersCompanion(
+      listId: listId ?? this.listId,
+      userId: userId ?? this.userId,
+      displayName: displayName ?? this.displayName,
+      role: role ?? this.role,
+      joinedAt: joinedAt ?? this.joinedAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (listId.present) {
+      map['list_id'] = Variable<String>(listId.value);
+    }
+    if (userId.present) {
+      map['user_id'] = Variable<String>(userId.value);
+    }
+    if (displayName.present) {
+      map['display_name'] = Variable<String>(displayName.value);
+    }
+    if (role.present) {
+      map['role'] = Variable<String>($KnownListMembersTable.$converterrole.toSql(role.value));
+    }
+    if (joinedAt.present) {
+      map['joined_at'] = Variable<DateTime>(joinedAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('KnownListMembersCompanion(')
+          ..write('listId: $listId, ')
+          ..write('userId: $userId, ')
+          ..write('displayName: $displayName, ')
+          ..write('role: $role, ')
+          ..write('joinedAt: $joinedAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 class $SyncedItemsTable extends SyncedItems with TableInfo<$SyncedItemsTable, SyncedItem> {
   @override
   final GeneratedDatabase attachedDatabase;
@@ -987,6 +1296,17 @@ class $SyncedItemsTable extends SyncedItems with TableInfo<$SyncedItemsTable, Sy
     type: DriftSqlType.string,
     requiredDuringInsert: true,
   );
+  static const VerificationMeta _addedByFormerMemberMeta = const VerificationMeta('addedByFormerMember');
+  @override
+  late final GeneratedColumn<bool> addedByFormerMember = GeneratedColumn<bool>(
+    'added_by_former_member',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways('CHECK ("added_by_former_member" IN (0, 1))'),
+    defaultValue: const Constant(false),
+  );
   static const VerificationMeta _addedAtMicrosMeta = const VerificationMeta('addedAtMicros');
   @override
   late final GeneratedColumn<int> addedAtMicros = GeneratedColumn<int>(
@@ -1023,6 +1343,17 @@ class $SyncedItemsTable extends SyncedItems with TableInfo<$SyncedItemsTable, Sy
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _checkedByFormerMemberMeta = const VerificationMeta('checkedByFormerMember');
+  @override
+  late final GeneratedColumn<bool> checkedByFormerMember = GeneratedColumn<bool>(
+    'checked_by_former_member',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways('CHECK ("checked_by_former_member" IN (0, 1))'),
+    defaultValue: const Constant(false),
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -1033,10 +1364,12 @@ class $SyncedItemsTable extends SyncedItems with TableInfo<$SyncedItemsTable, Sy
     note,
     addedById,
     addedByName,
+    addedByFormerMember,
     addedAtMicros,
     checkedAtMicros,
     checkedById,
     checkedByName,
+    checkedByFormerMember,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -1081,6 +1414,12 @@ class $SyncedItemsTable extends SyncedItems with TableInfo<$SyncedItemsTable, Sy
     } else if (isInserting) {
       context.missing(_addedByNameMeta);
     }
+    if (data.containsKey('added_by_former_member')) {
+      context.handle(
+        _addedByFormerMemberMeta,
+        addedByFormerMember.isAcceptableOrUnknown(data['added_by_former_member']!, _addedByFormerMemberMeta),
+      );
+    }
     if (data.containsKey('added_at_micros')) {
       context.handle(
         _addedAtMicrosMeta,
@@ -1104,6 +1443,12 @@ class $SyncedItemsTable extends SyncedItems with TableInfo<$SyncedItemsTable, Sy
         checkedByName.isAcceptableOrUnknown(data['checked_by_name']!, _checkedByNameMeta),
       );
     }
+    if (data.containsKey('checked_by_former_member')) {
+      context.handle(
+        _checkedByFormerMemberMeta,
+        checkedByFormerMember.isAcceptableOrUnknown(data['checked_by_former_member']!, _checkedByFormerMemberMeta),
+      );
+    }
     return context;
   }
 
@@ -1121,10 +1466,18 @@ class $SyncedItemsTable extends SyncedItems with TableInfo<$SyncedItemsTable, Sy
       note: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}note']),
       addedById: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}added_by_id'])!,
       addedByName: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}added_by_name'])!,
+      addedByFormerMember: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}added_by_former_member'],
+      )!,
       addedAtMicros: attachedDatabase.typeMapping.read(DriftSqlType.int, data['${effectivePrefix}added_at_micros'])!,
       checkedAtMicros: attachedDatabase.typeMapping.read(DriftSqlType.int, data['${effectivePrefix}checked_at_micros']),
       checkedById: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}checked_by_id']),
       checkedByName: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}checked_by_name']),
+      checkedByFormerMember: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}checked_by_former_member'],
+      )!,
     );
   }
 
@@ -1145,6 +1498,7 @@ class SyncedItem extends DataClass implements Insertable<SyncedItem> {
   final String? note;
   final String addedById;
   final String addedByName;
+  final bool addedByFormerMember;
 
   /// Microseconds since the epoch (UTC): Items show in this order, so it keeps
   /// more precision than Drift's DateTime columns.
@@ -1152,6 +1506,7 @@ class SyncedItem extends DataClass implements Insertable<SyncedItem> {
   final int? checkedAtMicros;
   final String? checkedById;
   final String? checkedByName;
+  final bool checkedByFormerMember;
   const SyncedItem({
     required this.id,
     required this.listId,
@@ -1161,10 +1516,12 @@ class SyncedItem extends DataClass implements Insertable<SyncedItem> {
     this.note,
     required this.addedById,
     required this.addedByName,
+    required this.addedByFormerMember,
     required this.addedAtMicros,
     this.checkedAtMicros,
     this.checkedById,
     this.checkedByName,
+    required this.checkedByFormerMember,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -1183,6 +1540,7 @@ class SyncedItem extends DataClass implements Insertable<SyncedItem> {
     }
     map['added_by_id'] = Variable<String>(addedById);
     map['added_by_name'] = Variable<String>(addedByName);
+    map['added_by_former_member'] = Variable<bool>(addedByFormerMember);
     map['added_at_micros'] = Variable<int>(addedAtMicros);
     if (!nullToAbsent || checkedAtMicros != null) {
       map['checked_at_micros'] = Variable<int>(checkedAtMicros);
@@ -1193,6 +1551,7 @@ class SyncedItem extends DataClass implements Insertable<SyncedItem> {
     if (!nullToAbsent || checkedByName != null) {
       map['checked_by_name'] = Variable<String>(checkedByName);
     }
+    map['checked_by_former_member'] = Variable<bool>(checkedByFormerMember);
     return map;
   }
 
@@ -1206,10 +1565,12 @@ class SyncedItem extends DataClass implements Insertable<SyncedItem> {
       note: note == null && nullToAbsent ? const Value.absent() : Value(note),
       addedById: Value(addedById),
       addedByName: Value(addedByName),
+      addedByFormerMember: Value(addedByFormerMember),
       addedAtMicros: Value(addedAtMicros),
       checkedAtMicros: checkedAtMicros == null && nullToAbsent ? const Value.absent() : Value(checkedAtMicros),
       checkedById: checkedById == null && nullToAbsent ? const Value.absent() : Value(checkedById),
       checkedByName: checkedByName == null && nullToAbsent ? const Value.absent() : Value(checkedByName),
+      checkedByFormerMember: Value(checkedByFormerMember),
     );
   }
 
@@ -1224,10 +1585,12 @@ class SyncedItem extends DataClass implements Insertable<SyncedItem> {
       note: serializer.fromJson<String?>(json['note']),
       addedById: serializer.fromJson<String>(json['addedById']),
       addedByName: serializer.fromJson<String>(json['addedByName']),
+      addedByFormerMember: serializer.fromJson<bool>(json['addedByFormerMember']),
       addedAtMicros: serializer.fromJson<int>(json['addedAtMicros']),
       checkedAtMicros: serializer.fromJson<int?>(json['checkedAtMicros']),
       checkedById: serializer.fromJson<String?>(json['checkedById']),
       checkedByName: serializer.fromJson<String?>(json['checkedByName']),
+      checkedByFormerMember: serializer.fromJson<bool>(json['checkedByFormerMember']),
     );
   }
   @override
@@ -1242,10 +1605,12 @@ class SyncedItem extends DataClass implements Insertable<SyncedItem> {
       'note': serializer.toJson<String?>(note),
       'addedById': serializer.toJson<String>(addedById),
       'addedByName': serializer.toJson<String>(addedByName),
+      'addedByFormerMember': serializer.toJson<bool>(addedByFormerMember),
       'addedAtMicros': serializer.toJson<int>(addedAtMicros),
       'checkedAtMicros': serializer.toJson<int?>(checkedAtMicros),
       'checkedById': serializer.toJson<String?>(checkedById),
       'checkedByName': serializer.toJson<String?>(checkedByName),
+      'checkedByFormerMember': serializer.toJson<bool>(checkedByFormerMember),
     };
   }
 
@@ -1258,10 +1623,12 @@ class SyncedItem extends DataClass implements Insertable<SyncedItem> {
     Value<String?> note = const Value.absent(),
     String? addedById,
     String? addedByName,
+    bool? addedByFormerMember,
     int? addedAtMicros,
     Value<int?> checkedAtMicros = const Value.absent(),
     Value<String?> checkedById = const Value.absent(),
     Value<String?> checkedByName = const Value.absent(),
+    bool? checkedByFormerMember,
   }) => SyncedItem(
     id: id ?? this.id,
     listId: listId ?? this.listId,
@@ -1271,10 +1638,12 @@ class SyncedItem extends DataClass implements Insertable<SyncedItem> {
     note: note.present ? note.value : this.note,
     addedById: addedById ?? this.addedById,
     addedByName: addedByName ?? this.addedByName,
+    addedByFormerMember: addedByFormerMember ?? this.addedByFormerMember,
     addedAtMicros: addedAtMicros ?? this.addedAtMicros,
     checkedAtMicros: checkedAtMicros.present ? checkedAtMicros.value : this.checkedAtMicros,
     checkedById: checkedById.present ? checkedById.value : this.checkedById,
     checkedByName: checkedByName.present ? checkedByName.value : this.checkedByName,
+    checkedByFormerMember: checkedByFormerMember ?? this.checkedByFormerMember,
   );
   SyncedItem copyWithCompanion(SyncedItemsCompanion data) {
     return SyncedItem(
@@ -1286,10 +1655,14 @@ class SyncedItem extends DataClass implements Insertable<SyncedItem> {
       note: data.note.present ? data.note.value : this.note,
       addedById: data.addedById.present ? data.addedById.value : this.addedById,
       addedByName: data.addedByName.present ? data.addedByName.value : this.addedByName,
+      addedByFormerMember: data.addedByFormerMember.present ? data.addedByFormerMember.value : this.addedByFormerMember,
       addedAtMicros: data.addedAtMicros.present ? data.addedAtMicros.value : this.addedAtMicros,
       checkedAtMicros: data.checkedAtMicros.present ? data.checkedAtMicros.value : this.checkedAtMicros,
       checkedById: data.checkedById.present ? data.checkedById.value : this.checkedById,
       checkedByName: data.checkedByName.present ? data.checkedByName.value : this.checkedByName,
+      checkedByFormerMember: data.checkedByFormerMember.present
+          ? data.checkedByFormerMember.value
+          : this.checkedByFormerMember,
     );
   }
 
@@ -1304,10 +1677,12 @@ class SyncedItem extends DataClass implements Insertable<SyncedItem> {
           ..write('note: $note, ')
           ..write('addedById: $addedById, ')
           ..write('addedByName: $addedByName, ')
+          ..write('addedByFormerMember: $addedByFormerMember, ')
           ..write('addedAtMicros: $addedAtMicros, ')
           ..write('checkedAtMicros: $checkedAtMicros, ')
           ..write('checkedById: $checkedById, ')
-          ..write('checkedByName: $checkedByName')
+          ..write('checkedByName: $checkedByName, ')
+          ..write('checkedByFormerMember: $checkedByFormerMember')
           ..write(')'))
         .toString();
   }
@@ -1322,10 +1697,12 @@ class SyncedItem extends DataClass implements Insertable<SyncedItem> {
     note,
     addedById,
     addedByName,
+    addedByFormerMember,
     addedAtMicros,
     checkedAtMicros,
     checkedById,
     checkedByName,
+    checkedByFormerMember,
   );
   @override
   bool operator ==(Object other) =>
@@ -1339,10 +1716,12 @@ class SyncedItem extends DataClass implements Insertable<SyncedItem> {
           other.note == this.note &&
           other.addedById == this.addedById &&
           other.addedByName == this.addedByName &&
+          other.addedByFormerMember == this.addedByFormerMember &&
           other.addedAtMicros == this.addedAtMicros &&
           other.checkedAtMicros == this.checkedAtMicros &&
           other.checkedById == this.checkedById &&
-          other.checkedByName == this.checkedByName);
+          other.checkedByName == this.checkedByName &&
+          other.checkedByFormerMember == this.checkedByFormerMember);
 }
 
 class SyncedItemsCompanion extends UpdateCompanion<SyncedItem> {
@@ -1354,10 +1733,12 @@ class SyncedItemsCompanion extends UpdateCompanion<SyncedItem> {
   final Value<String?> note;
   final Value<String> addedById;
   final Value<String> addedByName;
+  final Value<bool> addedByFormerMember;
   final Value<int> addedAtMicros;
   final Value<int?> checkedAtMicros;
   final Value<String?> checkedById;
   final Value<String?> checkedByName;
+  final Value<bool> checkedByFormerMember;
   final Value<int> rowid;
   const SyncedItemsCompanion({
     this.id = const Value.absent(),
@@ -1368,10 +1749,12 @@ class SyncedItemsCompanion extends UpdateCompanion<SyncedItem> {
     this.note = const Value.absent(),
     this.addedById = const Value.absent(),
     this.addedByName = const Value.absent(),
+    this.addedByFormerMember = const Value.absent(),
     this.addedAtMicros = const Value.absent(),
     this.checkedAtMicros = const Value.absent(),
     this.checkedById = const Value.absent(),
     this.checkedByName = const Value.absent(),
+    this.checkedByFormerMember = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   SyncedItemsCompanion.insert({
@@ -1383,10 +1766,12 @@ class SyncedItemsCompanion extends UpdateCompanion<SyncedItem> {
     this.note = const Value.absent(),
     required String addedById,
     required String addedByName,
+    this.addedByFormerMember = const Value.absent(),
     required int addedAtMicros,
     this.checkedAtMicros = const Value.absent(),
     this.checkedById = const Value.absent(),
     this.checkedByName = const Value.absent(),
+    this.checkedByFormerMember = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        listId = Value(listId),
@@ -1403,10 +1788,12 @@ class SyncedItemsCompanion extends UpdateCompanion<SyncedItem> {
     Expression<String>? note,
     Expression<String>? addedById,
     Expression<String>? addedByName,
+    Expression<bool>? addedByFormerMember,
     Expression<int>? addedAtMicros,
     Expression<int>? checkedAtMicros,
     Expression<String>? checkedById,
     Expression<String>? checkedByName,
+    Expression<bool>? checkedByFormerMember,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -1418,10 +1805,12 @@ class SyncedItemsCompanion extends UpdateCompanion<SyncedItem> {
       if (note != null) 'note': note,
       if (addedById != null) 'added_by_id': addedById,
       if (addedByName != null) 'added_by_name': addedByName,
+      if (addedByFormerMember != null) 'added_by_former_member': addedByFormerMember,
       if (addedAtMicros != null) 'added_at_micros': addedAtMicros,
       if (checkedAtMicros != null) 'checked_at_micros': checkedAtMicros,
       if (checkedById != null) 'checked_by_id': checkedById,
       if (checkedByName != null) 'checked_by_name': checkedByName,
+      if (checkedByFormerMember != null) 'checked_by_former_member': checkedByFormerMember,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -1435,10 +1824,12 @@ class SyncedItemsCompanion extends UpdateCompanion<SyncedItem> {
     Value<String?>? note,
     Value<String>? addedById,
     Value<String>? addedByName,
+    Value<bool>? addedByFormerMember,
     Value<int>? addedAtMicros,
     Value<int?>? checkedAtMicros,
     Value<String?>? checkedById,
     Value<String?>? checkedByName,
+    Value<bool>? checkedByFormerMember,
     Value<int>? rowid,
   }) {
     return SyncedItemsCompanion(
@@ -1450,10 +1841,12 @@ class SyncedItemsCompanion extends UpdateCompanion<SyncedItem> {
       note: note ?? this.note,
       addedById: addedById ?? this.addedById,
       addedByName: addedByName ?? this.addedByName,
+      addedByFormerMember: addedByFormerMember ?? this.addedByFormerMember,
       addedAtMicros: addedAtMicros ?? this.addedAtMicros,
       checkedAtMicros: checkedAtMicros ?? this.checkedAtMicros,
       checkedById: checkedById ?? this.checkedById,
       checkedByName: checkedByName ?? this.checkedByName,
+      checkedByFormerMember: checkedByFormerMember ?? this.checkedByFormerMember,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -1485,6 +1878,9 @@ class SyncedItemsCompanion extends UpdateCompanion<SyncedItem> {
     if (addedByName.present) {
       map['added_by_name'] = Variable<String>(addedByName.value);
     }
+    if (addedByFormerMember.present) {
+      map['added_by_former_member'] = Variable<bool>(addedByFormerMember.value);
+    }
     if (addedAtMicros.present) {
       map['added_at_micros'] = Variable<int>(addedAtMicros.value);
     }
@@ -1496,6 +1892,9 @@ class SyncedItemsCompanion extends UpdateCompanion<SyncedItem> {
     }
     if (checkedByName.present) {
       map['checked_by_name'] = Variable<String>(checkedByName.value);
+    }
+    if (checkedByFormerMember.present) {
+      map['checked_by_former_member'] = Variable<bool>(checkedByFormerMember.value);
     }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
@@ -1514,10 +1913,12 @@ class SyncedItemsCompanion extends UpdateCompanion<SyncedItem> {
           ..write('note: $note, ')
           ..write('addedById: $addedById, ')
           ..write('addedByName: $addedByName, ')
+          ..write('addedByFormerMember: $addedByFormerMember, ')
           ..write('addedAtMicros: $addedAtMicros, ')
           ..write('checkedAtMicros: $checkedAtMicros, ')
           ..write('checkedById: $checkedById, ')
           ..write('checkedByName: $checkedByName, ')
+          ..write('checkedByFormerMember: $checkedByFormerMember, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -3066,6 +3467,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $KnownHealthTable knownHealth = $KnownHealthTable(this);
   late final $SignedInUserTable signedInUser = $SignedInUserTable(this);
   late final $KnownListsTable knownLists = $KnownListsTable(this);
+  late final $KnownListMembersTable knownListMembers = $KnownListMembersTable(this);
   late final $SyncedItemsTable syncedItems = $SyncedItemsTable(this);
   late final $SyncedHistoryTable syncedHistory = $SyncedHistoryTable(this);
   late final $OutboxTable outbox = $OutboxTable(this);
@@ -3079,6 +3481,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     knownHealth,
     signedInUser,
     knownLists,
+    knownListMembers,
     syncedItems,
     syncedHistory,
     outbox,
@@ -3563,6 +3966,174 @@ typedef $$KnownListsTableProcessedTableManager =
       KnownList,
       PrefetchHooks Function()
     >;
+typedef $$KnownListMembersTableCreateCompanionBuilder = KnownListMembersCompanion Function({
+  required String listId,
+  required String userId,
+  required String displayName,
+  required Role role,
+  required DateTime joinedAt,
+  Value<int> rowid,
+});
+typedef $$KnownListMembersTableUpdateCompanionBuilder = KnownListMembersCompanion Function({
+  Value<String> listId,
+  Value<String> userId,
+  Value<String> displayName,
+  Value<Role> role,
+  Value<DateTime> joinedAt,
+  Value<int> rowid,
+});
+
+class $$KnownListMembersTableFilterComposer extends Composer<_$AppDatabase, $KnownListMembersTable> {
+  $$KnownListMembersTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get listId =>
+      $composableBuilder(column: $table.listId, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get userId =>
+      $composableBuilder(column: $table.userId, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get displayName =>
+      $composableBuilder(column: $table.displayName, builder: (column) => ColumnFilters(column));
+
+  ColumnWithTypeConverterFilters<Role, Role, String> get role =>
+      $composableBuilder(column: $table.role, builder: (column) => ColumnWithTypeConverterFilters(column));
+
+  ColumnFilters<DateTime> get joinedAt =>
+      $composableBuilder(column: $table.joinedAt, builder: (column) => ColumnFilters(column));
+}
+
+class $$KnownListMembersTableOrderingComposer extends Composer<_$AppDatabase, $KnownListMembersTable> {
+  $$KnownListMembersTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get listId =>
+      $composableBuilder(column: $table.listId, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get userId =>
+      $composableBuilder(column: $table.userId, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get displayName =>
+      $composableBuilder(column: $table.displayName, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get role =>
+      $composableBuilder(column: $table.role, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<DateTime> get joinedAt =>
+      $composableBuilder(column: $table.joinedAt, builder: (column) => ColumnOrderings(column));
+}
+
+class $$KnownListMembersTableAnnotationComposer extends Composer<_$AppDatabase, $KnownListMembersTable> {
+  $$KnownListMembersTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get listId => $composableBuilder(column: $table.listId, builder: (column) => column);
+
+  GeneratedColumn<String> get userId => $composableBuilder(column: $table.userId, builder: (column) => column);
+
+  GeneratedColumn<String> get displayName =>
+      $composableBuilder(column: $table.displayName, builder: (column) => column);
+
+  GeneratedColumnWithTypeConverter<Role, String> get role =>
+      $composableBuilder(column: $table.role, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get joinedAt => $composableBuilder(column: $table.joinedAt, builder: (column) => column);
+}
+
+class $$KnownListMembersTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $KnownListMembersTable,
+          KnownListMember,
+          $$KnownListMembersTableFilterComposer,
+          $$KnownListMembersTableOrderingComposer,
+          $$KnownListMembersTableAnnotationComposer,
+          $$KnownListMembersTableCreateCompanionBuilder,
+          $$KnownListMembersTableUpdateCompanionBuilder,
+          (KnownListMember, BaseReferences<_$AppDatabase, $KnownListMembersTable, KnownListMember>),
+          KnownListMember,
+          PrefetchHooks Function()
+        > {
+  $$KnownListMembersTableTableManager(_$AppDatabase db, $KnownListMembersTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () => $$KnownListMembersTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () => $$KnownListMembersTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () => $$KnownListMembersTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> listId = const Value.absent(),
+                Value<String> userId = const Value.absent(),
+                Value<String> displayName = const Value.absent(),
+                Value<Role> role = const Value.absent(),
+                Value<DateTime> joinedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => KnownListMembersCompanion(
+                listId: listId,
+                userId: userId,
+                displayName: displayName,
+                role: role,
+                joinedAt: joinedAt,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String listId,
+                required String userId,
+                required String displayName,
+                required Role role,
+                required DateTime joinedAt,
+                Value<int> rowid = const Value.absent(),
+              }) => KnownListMembersCompanion.insert(
+                listId: listId,
+                userId: userId,
+                displayName: displayName,
+                role: role,
+                joinedAt: joinedAt,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$KnownListMembersTable, KnownListMember>(table),
+                  BaseReferences<_$AppDatabase, $KnownListMembersTable, KnownListMember>(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$KnownListMembersTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $KnownListMembersTable,
+      KnownListMember,
+      $$KnownListMembersTableFilterComposer,
+      $$KnownListMembersTableOrderingComposer,
+      $$KnownListMembersTableAnnotationComposer,
+      $$KnownListMembersTableCreateCompanionBuilder,
+      $$KnownListMembersTableUpdateCompanionBuilder,
+      (KnownListMember, BaseReferences<_$AppDatabase, $KnownListMembersTable, KnownListMember>),
+      KnownListMember,
+      PrefetchHooks Function()
+    >;
 typedef $$SyncedItemsTableCreateCompanionBuilder = SyncedItemsCompanion Function({
   required String id,
   required String listId,
@@ -3572,10 +4143,12 @@ typedef $$SyncedItemsTableCreateCompanionBuilder = SyncedItemsCompanion Function
   Value<String?> note,
   required String addedById,
   required String addedByName,
+  Value<bool> addedByFormerMember,
   required int addedAtMicros,
   Value<int?> checkedAtMicros,
   Value<String?> checkedById,
   Value<String?> checkedByName,
+  Value<bool> checkedByFormerMember,
   Value<int> rowid,
 });
 typedef $$SyncedItemsTableUpdateCompanionBuilder = SyncedItemsCompanion Function({
@@ -3587,10 +4160,12 @@ typedef $$SyncedItemsTableUpdateCompanionBuilder = SyncedItemsCompanion Function
   Value<String?> note,
   Value<String> addedById,
   Value<String> addedByName,
+  Value<bool> addedByFormerMember,
   Value<int> addedAtMicros,
   Value<int?> checkedAtMicros,
   Value<String?> checkedById,
   Value<String?> checkedByName,
+  Value<bool> checkedByFormerMember,
   Value<int> rowid,
 });
 
@@ -3622,6 +4197,9 @@ class $$SyncedItemsTableFilterComposer extends Composer<_$AppDatabase, $SyncedIt
   ColumnFilters<String> get addedByName =>
       $composableBuilder(column: $table.addedByName, builder: (column) => ColumnFilters(column));
 
+  ColumnFilters<bool> get addedByFormerMember =>
+      $composableBuilder(column: $table.addedByFormerMember, builder: (column) => ColumnFilters(column));
+
   ColumnFilters<int> get addedAtMicros =>
       $composableBuilder(column: $table.addedAtMicros, builder: (column) => ColumnFilters(column));
 
@@ -3633,6 +4211,9 @@ class $$SyncedItemsTableFilterComposer extends Composer<_$AppDatabase, $SyncedIt
 
   ColumnFilters<String> get checkedByName =>
       $composableBuilder(column: $table.checkedByName, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<bool> get checkedByFormerMember =>
+      $composableBuilder(column: $table.checkedByFormerMember, builder: (column) => ColumnFilters(column));
 }
 
 class $$SyncedItemsTableOrderingComposer extends Composer<_$AppDatabase, $SyncedItemsTable> {
@@ -3666,6 +4247,9 @@ class $$SyncedItemsTableOrderingComposer extends Composer<_$AppDatabase, $Synced
   ColumnOrderings<String> get addedByName =>
       $composableBuilder(column: $table.addedByName, builder: (column) => ColumnOrderings(column));
 
+  ColumnOrderings<bool> get addedByFormerMember =>
+      $composableBuilder(column: $table.addedByFormerMember, builder: (column) => ColumnOrderings(column));
+
   ColumnOrderings<int> get addedAtMicros =>
       $composableBuilder(column: $table.addedAtMicros, builder: (column) => ColumnOrderings(column));
 
@@ -3677,6 +4261,9 @@ class $$SyncedItemsTableOrderingComposer extends Composer<_$AppDatabase, $Synced
 
   ColumnOrderings<String> get checkedByName =>
       $composableBuilder(column: $table.checkedByName, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<bool> get checkedByFormerMember =>
+      $composableBuilder(column: $table.checkedByFormerMember, builder: (column) => ColumnOrderings(column));
 }
 
 class $$SyncedItemsTableAnnotationComposer extends Composer<_$AppDatabase, $SyncedItemsTable> {
@@ -3704,6 +4291,9 @@ class $$SyncedItemsTableAnnotationComposer extends Composer<_$AppDatabase, $Sync
   GeneratedColumn<String> get addedByName =>
       $composableBuilder(column: $table.addedByName, builder: (column) => column);
 
+  GeneratedColumn<bool> get addedByFormerMember =>
+      $composableBuilder(column: $table.addedByFormerMember, builder: (column) => column);
+
   GeneratedColumn<int> get addedAtMicros =>
       $composableBuilder(column: $table.addedAtMicros, builder: (column) => column);
 
@@ -3715,6 +4305,9 @@ class $$SyncedItemsTableAnnotationComposer extends Composer<_$AppDatabase, $Sync
 
   GeneratedColumn<String> get checkedByName =>
       $composableBuilder(column: $table.checkedByName, builder: (column) => column);
+
+  GeneratedColumn<bool> get checkedByFormerMember =>
+      $composableBuilder(column: $table.checkedByFormerMember, builder: (column) => column);
 }
 
 class $$SyncedItemsTableTableManager
@@ -3750,10 +4343,12 @@ class $$SyncedItemsTableTableManager
                 Value<String?> note = const Value.absent(),
                 Value<String> addedById = const Value.absent(),
                 Value<String> addedByName = const Value.absent(),
+                Value<bool> addedByFormerMember = const Value.absent(),
                 Value<int> addedAtMicros = const Value.absent(),
                 Value<int?> checkedAtMicros = const Value.absent(),
                 Value<String?> checkedById = const Value.absent(),
                 Value<String?> checkedByName = const Value.absent(),
+                Value<bool> checkedByFormerMember = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => SyncedItemsCompanion(
                 id: id,
@@ -3764,10 +4359,12 @@ class $$SyncedItemsTableTableManager
                 note: note,
                 addedById: addedById,
                 addedByName: addedByName,
+                addedByFormerMember: addedByFormerMember,
                 addedAtMicros: addedAtMicros,
                 checkedAtMicros: checkedAtMicros,
                 checkedById: checkedById,
                 checkedByName: checkedByName,
+                checkedByFormerMember: checkedByFormerMember,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -3780,10 +4377,12 @@ class $$SyncedItemsTableTableManager
                 Value<String?> note = const Value.absent(),
                 required String addedById,
                 required String addedByName,
+                Value<bool> addedByFormerMember = const Value.absent(),
                 required int addedAtMicros,
                 Value<int?> checkedAtMicros = const Value.absent(),
                 Value<String?> checkedById = const Value.absent(),
                 Value<String?> checkedByName = const Value.absent(),
+                Value<bool> checkedByFormerMember = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => SyncedItemsCompanion.insert(
                 id: id,
@@ -3794,10 +4393,12 @@ class $$SyncedItemsTableTableManager
                 note: note,
                 addedById: addedById,
                 addedByName: addedByName,
+                addedByFormerMember: addedByFormerMember,
                 addedAtMicros: addedAtMicros,
                 checkedAtMicros: checkedAtMicros,
                 checkedById: checkedById,
                 checkedByName: checkedByName,
+                checkedByFormerMember: checkedByFormerMember,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
@@ -4617,6 +5218,8 @@ class $AppDatabaseManager {
   $$KnownHealthTableTableManager get knownHealth => $$KnownHealthTableTableManager(_db, _db.knownHealth);
   $$SignedInUserTableTableManager get signedInUser => $$SignedInUserTableTableManager(_db, _db.signedInUser);
   $$KnownListsTableTableManager get knownLists => $$KnownListsTableTableManager(_db, _db.knownLists);
+  $$KnownListMembersTableTableManager get knownListMembers =>
+      $$KnownListMembersTableTableManager(_db, _db.knownListMembers);
   $$SyncedItemsTableTableManager get syncedItems => $$SyncedItemsTableTableManager(_db, _db.syncedItems);
   $$SyncedHistoryTableTableManager get syncedHistory => $$SyncedHistoryTableTableManager(_db, _db.syncedHistory);
   $$OutboxTableTableManager get outbox => $$OutboxTableTableManager(_db, _db.outbox);

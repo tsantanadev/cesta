@@ -196,8 +196,8 @@ void main() {
 
     expect(await h.itemHistory(feira), isEmpty);
     expect([for (final e in await h.itemHistory(pharmacy)) e.name], ['Plasters']);
+    expect(find.text('Your Lists'), findsOneWidget);
 
-    await h.tap(find.byTooltip('Back'));
     await h.signOut();
 
     expect(await h.itemHistory(pharmacy), isEmpty);

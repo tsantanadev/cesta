@@ -230,6 +230,26 @@ class ListsController extends ChangeNotifier {
     _ => ListFailure.failed,
   };
 
+  /// Updates the cached Members (and Member count) of List [listId] in memory.
+  void membersUpdated(String listId, List<MemberSummary> members) {
+    if (!_loaded) return;
+    _show([
+      for (final l in _lists)
+        if (l.id == listId)
+          ListSummary(
+            id: l.id,
+            name: l.name,
+            role: l.role,
+            uncheckedItemCount: l.uncheckedItemCount,
+            memberCount: members.length,
+            members: members,
+            createdAt: l.createdAt,
+          )
+        else
+          l,
+    ]);
+  }
+
   /// The Lists [gone] are deleted (or the User is no longer a Member), and
   /// others have a new count of Items to buy ([toBuy], by List ID). The
   /// device's cache already says so.
@@ -245,6 +265,7 @@ class ListsController extends ChangeNotifier {
               role: l.role,
               uncheckedItemCount: n,
               memberCount: l.memberCount,
+              members: l.members,
               createdAt: l.createdAt,
             ),
             _ => l,

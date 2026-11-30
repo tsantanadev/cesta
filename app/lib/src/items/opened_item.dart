@@ -7,11 +7,28 @@ import '../ui/components.dart';
 import 'item_form.dart';
 import 'items_store.dart';
 
+/// Whether [userId] should be labelled as a former Member: true when the server
+/// flagged [formerMember] or when local active Members for the List are loaded
+/// and [userId] is not among them.
+bool isFormerMember(String userId, {required bool formerMember, required Set<String> activeMemberIds}) =>
+    formerMember || (activeMemberIds.isNotEmpty && !activeMemberIds.contains(userId));
+
 /// Opens [item] to edit or remove it (Figma "12 Opened item" 38:2519), from a
 /// List's screen or from Matches on Add items. Removing shows a Toast with
 /// Undo (Figma "12b Item removed" 38:2667).
-void showOpenedItem(BuildContext context, {required ItemsStore items, required ShownItem item, required Actor me}) {
+void showOpenedItem(
+  BuildContext context, {
+  required ItemsStore items,
+  required ShownItem item,
+  required Actor me,
+  Set<String> activeMemberIds = const {},
+}) {
   final l10n = AppLocalizations.of(context);
+  final addedByFormer = isFormerMember(
+    item.addedBy.id,
+    formerMember: item.addedByFormerMember,
+    activeMemberIds: activeMemberIds,
+  );
   unawaited(
     showCesItemSheet(
       context,
@@ -21,9 +38,23 @@ void showOpenedItem(BuildContext context, {required ItemsStore items, required S
         submitLabel: l10n.itemSave,
         initial: item.details,
         details: [
-          item.addedBy.id == me.id ? l10n.itemAddedByYou : l10n.itemAddedBy(item.addedBy.displayName),
+          if (item.addedBy.id == me.id)
+            l10n.itemAddedByYou
+          else if (addedByFormer)
+            l10n.itemAddedBy(l10n.formerMember)
+          else
+            l10n.itemAddedBy(item.addedBy.displayName),
           if (item.checkedBy case final checkedBy?)
-            checkedBy.id == me.id ? l10n.itemCheckedByYou : l10n.itemCheckedBy(checkedBy.displayName),
+            if (checkedBy.id == me.id)
+              l10n.itemCheckedByYou
+            else if (isFormerMember(
+              checkedBy.id,
+              formerMember: item.checkedByFormerMember,
+              activeMemberIds: activeMemberIds,
+            ))
+              l10n.itemCheckedBy(l10n.formerMember)
+            else
+              l10n.itemCheckedBy(checkedBy.displayName),
         ],
         onSubmit: (draft) => unawaited(items.update(item, by: me, details: draft)),
         onRemove: () => unawaited(_remove(context, items, item, me)),

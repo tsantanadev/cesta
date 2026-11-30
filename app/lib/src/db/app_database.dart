@@ -48,6 +48,21 @@ class KnownLists extends Table {
   Set<Column> get primaryKey => {id};
 }
 
+/// The active Members of each List the signed-in User belongs to, as the server
+/// last reported them (from List summaries or List members), so screens work
+/// offline and know who is a former Member. Cleared on sign out and dropped
+/// with its List.
+class KnownListMembers extends Table {
+  TextColumn get listId => text()();
+  TextColumn get userId => text()();
+  TextColumn get displayName => text()();
+  TextColumn get role => text().map(const _RoleConverter())();
+  DateTimeColumn get joinedAt => dateTime()();
+
+  @override
+  Set<Column> get primaryKey => {listId, userId};
+}
+
 /// Items as the server last reported them through sync pulls. What the app
 /// shows is these with the [Outbox]'s changes on top (see `ItemsStore`), so
 /// dropping a rejected change from the outbox rolls the display back.
@@ -63,6 +78,7 @@ class SyncedItems extends Table {
   TextColumn get note => text().nullable()();
   TextColumn get addedById => text()();
   TextColumn get addedByName => text()();
+  BoolColumn get addedByFormerMember => boolean().withDefault(const Constant(false))();
 
   /// Microseconds since the epoch (UTC): Items show in this order, so it keeps
   /// more precision than Drift's DateTime columns.
@@ -70,6 +86,7 @@ class SyncedItems extends Table {
   IntColumn get checkedAtMicros => integer().nullable()();
   TextColumn get checkedById => text().nullable()();
   TextColumn get checkedByName => text().nullable()();
+  BoolColumn get checkedByFormerMember => boolean().withDefault(const Constant(false))();
 
   @override
   Set<Column> get primaryKey => {id};
@@ -230,6 +247,7 @@ class _HealthDatabaseConverter extends TypeConverter<HealthDatabase, String> {
     KnownHealth,
     SignedInUser,
     KnownLists,
+    KnownListMembers,
     SyncedItems,
     SyncedHistory,
     Outbox,
@@ -242,7 +260,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase(super.executor);
 
   @override
-  int get schemaVersion => 7;
+  int get schemaVersion => 8;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -262,6 +280,11 @@ class AppDatabase extends _$AppDatabase {
       }
       if (from < 6) await m.createTable(pendingDeepLink);
       if (from < 7) await m.createTable(madeShareLinks);
+      if (from < 8) {
+        await m.createTable(knownListMembers);
+        await m.addColumn(syncedItems, syncedItems.addedByFormerMember);
+        await m.addColumn(syncedItems, syncedItems.checkedByFormerMember);
+      }
     },
   );
 
@@ -286,24 +309,84 @@ class AppDatabase extends _$AppDatabase {
   Future<String?> readPendingLink() async =>
       (await (select(pendingDeepLink)..where((t) => t.id.equals(1))).getSingleOrNull())?.location;
 
-  /// Forgets every Item, the Item history, pending changes, the pull cursor
-  /// and the Share links made here (sign out, or another User signing in).
+  /// Forgets every Item, the Item history, cached Members, pending changes, the
+  /// pull cursor and the Share links made here (sign out, or another User
+  /// signing in).
   Future<void> clearSyncedData() => transaction(() async {
     await delete(madeShareLinks).go();
+    await delete(knownListMembers).go();
     await delete(syncedItems).go();
     await delete(syncedHistory).go();
     await delete(outbox).go();
     await delete(syncCursor).go();
   });
 
-  /// Replaces the cached Lists with [lists] (the server's full answer).
-  Future<void> saveKnownLists(List<ListSummary> lists) => transaction(() async {
-    await delete(knownLists).go();
-    await batch((b) => b.insertAll(knownLists, [for (final l in lists) _listRow(l)]));
+  /// Forgets everything stored locally for List [listId]: the List, its Items,
+  /// Item history, cached Members, pending outbox changes and Share link.
+  Future<void> purgeListData(String listId) => transaction(() async {
+    await (delete(syncedItems)..where((t) => t.listId.equals(listId))).go();
+    await (delete(syncedHistory)..where((t) => t.listId.equals(listId))).go();
+    await (delete(outbox)..where((t) => t.listId.equals(listId))).go();
+    await (delete(knownListMembers)..where((t) => t.listId.equals(listId))).go();
+    await (delete(madeShareLinks)..where((t) => t.listId.equals(listId))).go();
+    await (delete(knownLists)..where((t) => t.id.equals(listId))).go();
   });
 
-  /// Adds or updates one cached List.
-  Future<void> saveKnownList(ListSummary list) => into(knownLists).insertOnConflictUpdate(_listRow(list));
+  /// Replaces the cached Lists and their Members with [lists] (the server's full answer).
+  Future<void> saveKnownLists(List<ListSummary> lists) => transaction(() async {
+    await delete(knownLists).go();
+    await delete(knownListMembers).go();
+    await batch((b) {
+      b.insertAll(knownLists, [for (final l in lists) _listRow(l)]);
+      b.insertAll(knownListMembers, [
+        for (final l in lists)
+          for (final m in l.members) _memberRow(l.id, m),
+      ]);
+    });
+  });
+
+  /// Adds or updates one cached List and its Members.
+  Future<void> saveKnownList(ListSummary list) => transaction(() async {
+    await into(knownLists).insertOnConflictUpdate(_listRow(list));
+    await (delete(knownListMembers)..where((t) => t.listId.equals(list.id))).go();
+    if (list.members.isNotEmpty) {
+      await batch((b) => b.insertAll(knownListMembers, [for (final m in list.members) _memberRow(list.id, m)]));
+    }
+  });
+
+  /// Replaces the cached Members of List [listId] and updates its Member count.
+  Future<void> saveKnownListMembers(String listId, List<MemberSummary> members) => transaction(() async {
+    await (delete(knownListMembers)..where((t) => t.listId.equals(listId))).go();
+    if (members.isNotEmpty) {
+      await batch((b) => b.insertAll(knownListMembers, [for (final m in members) _memberRow(listId, m)]));
+    }
+    await (update(
+      knownLists,
+    )..where((t) => t.id.equals(listId))).write(KnownListsCompanion(memberCount: Value(members.length)));
+  });
+
+  /// Removes Member [userId] from the cached Members of List [listId] and
+  /// updates its Member count; returns the remaining Members in display order.
+  Future<List<MemberSummary>> removeKnownListMember(String listId, String userId) => transaction(() async {
+    await (delete(knownListMembers)..where((t) => t.listId.equals(listId) & t.userId.equals(userId))).go();
+    final remaining = await readKnownListMembers(listId);
+    await (update(
+      knownLists,
+    )..where((t) => t.id.equals(listId))).write(KnownListsCompanion(memberCount: Value(remaining.length)));
+    return remaining;
+  });
+
+  /// The cached active Members of List [listId], Owner first then Editors by
+  /// joinedAt ascending.
+  Future<List<MemberSummary>> readKnownListMembers(String listId) async {
+    final rows = await (select(knownListMembers)..where((t) => t.listId.equals(listId))).get();
+    return _orderedMembers(rows);
+  }
+
+  /// Watches the cached active Members of List [listId], Owner first then
+  /// Editors by joinedAt ascending.
+  Stream<List<MemberSummary>> watchKnownListMembers(String listId) =>
+      (select(knownListMembers)..where((t) => t.listId.equals(listId))).watch().map(_orderedMembers);
 
   /// Sets the to-buy count of the cached Lists in [toBuy], by List ID.
   Future<void> saveToBuyCounts(Map<String, int> toBuy) => transaction(() async {
@@ -314,24 +397,57 @@ class AppDatabase extends _$AppDatabase {
     }
   });
 
-  Future<void> forgetKnownList(String id) => (delete(knownLists)..where((t) => t.id.equals(id))).go();
+  Future<void> forgetKnownList(String id) => transaction(() async {
+    await (delete(knownListMembers)..where((t) => t.listId.equals(id))).go();
+    await (delete(knownLists)..where((t) => t.id.equals(id))).go();
+  });
 
-  /// The cached Lists, newest first.
-  Future<List<ListSummary>> readKnownLists() async {
-    final rows = await (select(knownLists)..orderBy([(t) => OrderingTerm.desc(t.createdAt)])).get();
-    return [for (final r in rows) _summary(r)];
+  /// One cached List by ID (with its cached Members), or null when not cached.
+  Future<ListSummary?> readKnownList(String id) async {
+    final row = await (select(knownLists)..where((t) => t.id.equals(id))).getSingleOrNull();
+    if (row == null) return null;
+    final members = await readKnownListMembers(id);
+    return _summary(row, members);
   }
 
-  static ListSummary _summary(KnownList r) => ListSummary(
+  /// The cached Lists, newest first, with their cached Members.
+  Future<List<ListSummary>> readKnownLists() async {
+    final rows = await (select(knownLists)..orderBy([(t) => OrderingTerm.desc(t.createdAt)])).get();
+    final memberRows = await select(knownListMembers).get();
+    final byList = <String, List<KnownListMember>>{};
+    for (final m in memberRows) {
+      (byList[m.listId] ??= []).add(m);
+    }
+    return [for (final r in rows) _summary(r, _orderedMembers(byList[r.id] ?? const []))];
+  }
+
+  static List<MemberSummary> _orderedMembers(List<KnownListMember> rows) {
+    final sorted = [...rows]
+      ..sort((a, b) {
+        if (a.role != b.role) return a.role == Role.owner ? -1 : 1;
+        final byJoin = a.joinedAt.compareTo(b.joinedAt);
+        return byJoin != 0 ? byJoin : a.userId.compareTo(b.userId);
+      });
+    return [
+      for (final r in sorted)
+        MemberSummary(id: r.userId, displayName: r.displayName, role: r.role, joinedAt: r.joinedAt.toUtc()),
+    ];
+  }
+
+  static ListSummary _summary(KnownList r, List<MemberSummary> members) => ListSummary(
     id: r.id,
     name: r.name,
     role: r.role,
     uncheckedItemCount: r.uncheckedItemCount,
     memberCount: r.memberCount,
+    members: members,
     createdAt: r.createdAt.toUtc(),
   );
 
-  Future<void> clearKnownLists() => delete(knownLists).go();
+  Future<void> clearKnownLists() => transaction(() async {
+    await delete(knownListMembers).go();
+    await delete(knownLists).go();
+  });
 
   static KnownListsCompanion _listRow(ListSummary l) => KnownListsCompanion.insert(
     id: l.id,
@@ -340,6 +456,14 @@ class AppDatabase extends _$AppDatabase {
     uncheckedItemCount: l.uncheckedItemCount,
     memberCount: l.memberCount,
     createdAt: l.createdAt,
+  );
+
+  static KnownListMembersCompanion _memberRow(String listId, MemberSummary m) => KnownListMembersCompanion.insert(
+    listId: listId,
+    userId: m.id,
+    displayName: m.displayName,
+    role: m.role,
+    joinedAt: m.joinedAt,
   );
 
   Future<void> saveSignedInUser(CachedUser cached) => into(signedInUser).insertOnConflictUpdate(

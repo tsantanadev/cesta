@@ -639,4 +639,18 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get shareGoToLists => 'Go to your lists';
+
+  @override
+  String listRemovedFrom(String name) {
+    return 'You were removed from “$name”.';
+  }
+
+  @override
+  String get listRemovedFromGeneric => 'You were removed from a list.';
+
+  @override
+  String get formerMember => 'former member';
+
+  @override
+  String get listCheckedByFormerMember => 'Former member';
 }

@@ -10,8 +10,10 @@ import 'db/app_database.dart';
 import 'items/item_limit_sheet.dart';
 import 'items/items_store.dart';
 import 'lists/lists_controller.dart';
+import 'members/members.dart';
 import 'pending_link.dart';
 import 'router.dart';
+import 'routes.dart';
 import 'session/session_controller.dart';
 import 'sharing/sharing.dart';
 import 'sync/network_status.dart';
@@ -73,7 +75,7 @@ class _CestaAppState extends State<CestaApp> {
       ..beforeSignOut = _beforeSignOut
       ..addListener(_followSession);
     _rejections = _sync.rejections.listen(_tellRejected);
-    _listsChanged = _sync.listsChanged.listen((c) => _lists.changed(gone: c.gone, toBuy: c.toBuy));
+    _listsChanged = _sync.listsChanged.listen(_onListsChanged);
     final pending = PendingLink(widget.database);
     unawaited(pending.restore());
     _router = buildRouter(
@@ -86,6 +88,7 @@ class _CestaAppState extends State<CestaApp> {
       database: widget.database,
       pending: pending,
       sharing: Sharing(api: widget.api, db: widget.database),
+      members: Members(api: widget.api, db: widget.database, lists: _lists),
       initialLocation: widget.initialLocation,
     );
   }
@@ -110,6 +113,39 @@ class _CestaAppState extends State<CestaApp> {
 
   /// The context of the router's navigator, once it is built.
   BuildContext? get _routerContext => _router.routerDelegate.navigatorKey.currentContext;
+
+  /// Updates the Lists screen, leaves any open screen of a gone List, and
+  /// announces removals (Figma "19 Removed from list").
+  void _onListsChanged(ListsChanged change) {
+    _lists.changed(gone: change.gone, toBuy: change.toBuy);
+    if (change.gone.isEmpty) return;
+    _leaveGoneList(change.gone);
+    for (final g in change.goneDetails) {
+      if (g.reason == TombstoneReason.removed) _toastRemoved(g.name);
+    }
+  }
+
+  /// Navigates back to the Lists screen if the User is currently viewing one
+  /// of [gone] or any child route under it.
+  void _leaveGoneList(Set<String> gone) {
+    final matches = _router.routerDelegate.currentConfiguration.matches;
+    final viewingGone = matches.any(
+      (m) =>
+          gone.any((id) => m.matchedLocation == Routes.list(id) || m.matchedLocation.startsWith('${Routes.list(id)}/')),
+    );
+    if (!viewingGone) return;
+    if (_routerContext case final context? when context.mounted) {
+      Navigator.of(context, rootNavigator: true).popUntil((route) => route is PageRoute);
+    }
+    _router.go(Routes.home);
+  }
+
+  void _toastRemoved(String? listName) {
+    final messenger = _messenger.currentState;
+    if (messenger == null) return;
+    final l10n = AppLocalizations.of(messenger.context);
+    showCesToastOn(messenger, message: listName != null ? l10n.listRemovedFrom(listName) : l10n.listRemovedFromGeneric);
+  }
 
   /// Clears the Checked Items of List [listId] as the signed-in User.
   void _clearChecked(String listId) => _session.asMe((me) => unawaited(_items.clearChecked(listId: listId, by: me)));

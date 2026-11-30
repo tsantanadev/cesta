@@ -179,5 +179,9 @@
   "shareLinkListFull": "{list} já tem {limit} membros, o máximo que uma lista pode ter.",
   "shareLinkListDeleted": "O dono apagou esta lista.",
   "shareLinkNotFound": "Este link não é de nenhuma lista. Confira se você copiou ele inteiro.",
-  "shareGoToLists": "Ir para suas listas"
+  "shareGoToLists": "Ir para suas listas",
+  "listRemovedFrom": "Você foi removido de “{name}”.",
+  "listRemovedFromGeneric": "Você foi removido de uma lista.",
+  "formerMember": "ex-membro",
+  "listCheckedByFormerMember": "Ex-membro"
 }
