@@ -1,11 +1,12 @@
-// Checks what Firebase Hosting serves for Share links (#10): the two .well-known
-// files, their content type, and the /join/<token> fallback page.
+// Checks what Firebase Hosting serves for Share links (#10) and the Privacy policy (#56):
+// the two .well-known files, their content type, the /join/<token> fallback page, and /privacy.
 // Run: node --test 'hosting/test/*.test.mjs'   (no dependencies)
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
+import vm from "node:vm";
 
 const hosting = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const repo = path.resolve(hosting, "..");
@@ -96,4 +97,142 @@ test("/join/<token> is never cached, so a token isn't kept at the edge", () => {
 
 test("/invite/ links are not served", () => {
   assert.equal(served("/invite/abc123"), null);
+});
+
+test("/privacy and /privacy/ rewrite to /privacy.html, not the API", () => {
+  for (const url of ["/privacy", "/privacy/"]) {
+    const target = served(url);
+    assert.equal(target?.destination, "/privacy.html", `expected ${url} to rewrite to /privacy.html`);
+  }
+  const page = readPublic("/privacy.html");
+  assert.match(page, /<html\b/i);
+});
+
+test("/privacy provides pt-BR and English sections, language switcher, and light/dark tokens", () => {
+  const page = readPublic("/privacy.html");
+  assert.match(page, /<html[^>]*\blang="pt-BR"/i, "default document language should be pt-BR");
+  assert.match(page, /<(?:article|section|div)[^>]*\blang="pt-BR"/i, "missing pt-BR content block");
+  assert.match(page, /<(?:article|section|div)[^>]*\blang="en"/i, "missing English content block");
+  assert.match(page, /navigator\.language/, "should detect browser locale like join.html");
+  assert.match(page, /<button\b[^>]*>[^<]*Português[^<]*<\/button>/i, "missing Português switcher button");
+  assert.match(page, /<button\b[^>]*>[^<]*English[^<]*<\/button>/i, "missing English switcher button");
+  assert.match(page, /prefers-color-scheme:\s*dark/i, "missing dark mode styling");
+  assert.match(page, /#edf3ea/i, "missing Cesta light alface token");
+  assert.match(page, /#0e1a14/i, "missing Cesta dark alface token");
+});
+
+test("/privacy discloses collection, storage, account deletion, LGPD rights, and contact in pt-BR and English", () => {
+  const page = readPublic("/privacy.html");
+  const pt = page.match(/<article[^>]*\blang="pt-BR"[^>]*>([\s\S]*?)<\/article>/i)?.[1] ?? "";
+  const en = page.match(/<article[^>]*\blang="en"[^>]*>([\s\S]*?)<\/article>/i)?.[1] ?? "";
+
+  assert.ok(pt.length > 0, "expected pt-BR article content");
+  assert.ok(en.length > 0, "expected English article content");
+
+  // pt-BR disclosures
+  assert.match(pt, /e-mail/i);
+  assert.match(pt, /nome de exibição/i);
+  assert.match(pt, /hash/i);
+  assert.match(pt, /São Paulo/);
+  assert.match(pt, /Firebase Authentication/i);
+  assert.match(pt, /Estados Unidos|EUA/);
+  assert.match(pt, /IP/i);
+  assert.match(pt, /excluir(?: sua)? conta|exclusão de conta/i);
+  assert.match(pt, /ex-membro/i);
+  assert.match(pt, /30 dias/);
+  assert.match(pt, /7 dias/);
+  assert.match(pt, /LGPD/);
+  assert.match(pt, /privacy@cesta\.tsantana\.dev/);
+
+  // English disclosures
+  assert.match(en, /email/i);
+  assert.match(en, /display name/i);
+  assert.match(en, /hash/i);
+  assert.match(en, /São Paulo/);
+  assert.match(en, /Firebase Authentication/i);
+  assert.match(en, /United States|\bUS\b/);
+  assert.match(en, /IP/i);
+  assert.match(en, /delete(?: your)? account|account deletion/i);
+  assert.match(en, /former member/i);
+  assert.match(en, /30 days/);
+  assert.match(en, /7 days/);
+  assert.match(en, /LGPD/);
+  assert.match(en, /privacy@cesta\.tsantana\.dev/);
+});
+
+test("/privacy language auto-detection and interactive toggle work across locales", () => {
+  const page = readPublic("/privacy.html");
+  const scripts = [...page.matchAll(/<script>([\s\S]*?)<\/script>/gi)].map((m) => m[1]);
+  assert.ok(scripts.length >= 1, "expected inline language script(s)");
+
+  const runPage = ({ language, search = "" }) => {
+    const classes = new Set();
+    const makeButton = (lang) => {
+      const listeners = {};
+      const attrs = { "aria-pressed": String(lang === "pt-BR") };
+      return {
+        dataset: { lang },
+        addEventListener: (ev, fn) => {
+          listeners[ev] = fn;
+        },
+        setAttribute: (k, v) => {
+          attrs[k] = v;
+        },
+        getAttribute: (k) => attrs[k],
+        click: () => listeners.click?.(),
+      };
+    };
+    const ptBtn = makeButton("pt-BR");
+    const enBtn = makeButton("en");
+    const doc = {
+      title: "Política de Privacidade — Cesta",
+      documentElement: {
+        lang: "pt-BR",
+        classList: {
+          add: (c) => classes.add(c),
+          contains: (c) => classes.has(c),
+          toggle: (c, force) => (force ? classes.add(c) : classes.delete(c)),
+        },
+      },
+      querySelectorAll: () => [ptBtn, enBtn],
+    };
+    const sandbox = {
+      URLSearchParams,
+      navigator: { language },
+      window: { location: { search } },
+      document: doc,
+    };
+    for (const code of scripts) vm.runInNewContext(code, sandbox);
+    return { doc, ptBtn, enBtn, classes };
+  };
+
+  // Portuguese browser defaults to pt-BR and can toggle to English and back
+  const ptVisit = runPage({ language: "pt-BR" });
+  assert.equal(ptVisit.doc.documentElement.lang, "pt-BR");
+  assert.equal(ptVisit.ptBtn.getAttribute("aria-pressed"), "true");
+  assert.equal(ptVisit.enBtn.getAttribute("aria-pressed"), "false");
+
+  ptVisit.enBtn.click();
+  assert.equal(ptVisit.doc.documentElement.lang, "en");
+  assert.equal(ptVisit.classes.has("en"), true);
+  assert.equal(ptVisit.enBtn.getAttribute("aria-pressed"), "true");
+  assert.equal(ptVisit.ptBtn.getAttribute("aria-pressed"), "false");
+
+  ptVisit.ptBtn.click();
+  assert.equal(ptVisit.doc.documentElement.lang, "pt-BR");
+  assert.equal(ptVisit.classes.has("en"), false);
+  assert.equal(ptVisit.ptBtn.getAttribute("aria-pressed"), "true");
+
+  // Non-Portuguese browser defaults to English
+  const enVisit = runPage({ language: "en-US" });
+  assert.equal(enVisit.doc.documentElement.lang, "en");
+  assert.equal(enVisit.enBtn.getAttribute("aria-pressed"), "true");
+
+  // Unknown ?lang parameter falls back to navigator.language
+  const unknownParam = runPage({ language: "en-US", search: "?lang=fr" });
+  assert.equal(unknownParam.doc.documentElement.lang, "en");
+
+  // Explicit ?lang=pt overrides an English browser locale
+  const explicitPt = runPage({ language: "en-US", search: "?lang=pt-BR" });
+  assert.equal(explicitPt.doc.documentElement.lang, "pt-BR");
 });
