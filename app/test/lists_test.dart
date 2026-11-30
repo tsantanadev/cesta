@@ -404,6 +404,7 @@ void main() {
       expect(find.text('Nothing deleted in the last 30 days.'), findsOneWidget);
       await tester.pageBack();
       await tester.pumpAndSettle();
+      await h.tap(find.byTooltip('Back'));
 
       expect(find.text('Your Lists'), findsOneWidget);
       expect(find.text('Feira'), findsOneWidget);

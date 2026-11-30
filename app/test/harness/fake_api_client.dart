@@ -43,6 +43,12 @@ class FakeApiClient implements ApiClient {
   /// When set (401, 429, or 500), [deleteMe] answers with this status.
   int? deleteMeStatus;
 
+  /// When set, [deleteMe] waits for this completer before answering.
+  Completer<void>? slowDeleteMe;
+
+  /// How many times [deleteMe] has been called.
+  int deleteMeCalls = 0;
+
   /// The signed-in identity if valid and not deleted; null otherwise.
   FakeIdentity? get _caller {
     final identity = auth.current;
@@ -119,6 +125,8 @@ class FakeApiClient implements ApiClient {
     CancelToken? cancelToken,
     Options? options,
   }) async {
+    deleteMeCalls++;
+    if (slowDeleteMe case final gate?) await gate.future;
     _failIfOffline('/api/me');
     if (failure case final failure?) throw failure;
     final identity = _caller;

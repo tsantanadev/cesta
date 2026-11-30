@@ -27,6 +27,8 @@ abstract final class Routes {
   /// Whether [path] is one a link from outside the app opens, which is kept
   /// through sign-in.
   static bool isDeepLink(String path) => path.startsWith('/join/');
+  static const account = '/account';
+  static const privacyPolicy = '/account/privacy';
   static const changeDisplayName = '/me/name';
   static const serverStatus = '/server-status';
 }

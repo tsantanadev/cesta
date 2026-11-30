@@ -167,14 +167,12 @@ class Harness {
     await tester.pumpAndSettle();
   }
 
-  /// Starts the app and opens Recently deleted from the User menu.
+  /// Starts the app and opens Recently deleted from the Account screen.
   Future<void> openRecentlyDeleted({Locale locale = english}) async {
     await pumpApp(locale: locale);
     final inEnglish = locale == english;
-    await tester.tap(find.byTooltip(inEnglish ? 'User menu' : 'Menu do usuário'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text(inEnglish ? 'Recently deleted' : 'Excluídas recentemente'));
-    await tester.pumpAndSettle();
+    await openAccount(locale: locale);
+    await tap(find.text(inEnglish ? 'Recently deleted' : 'Excluídas recentemente'));
   }
 
   /// Deletes the List named [name] from its options.
@@ -237,16 +235,15 @@ class Harness {
     await tap(find.text('Continue with Google'));
   }
 
-  Future<void> openUserMenu() async {
-    await tester.tap(find.byTooltip('User menu'));
-    await tester.pumpAndSettle();
-  }
+  /// Opens Account (08) from the Lists screen avatar.
+  Future<void> openAccount({Locale locale = english}) => tap(find.byTooltip(locale == english ? 'Account' : 'Conta'));
 
-  /// Signs out from the User menu.
+  Future<void> openUserMenu() => openAccount();
+
+  /// Signs out from the Account screen.
   Future<void> signOut() async {
-    await openUserMenu();
-    await tester.tap(find.text('Sign out'));
-    await tester.pumpAndSettle();
+    await openAccount();
+    await tap(find.text('Sign out'));
   }
 
   /// Opens the List named [name] from the Lists screen.

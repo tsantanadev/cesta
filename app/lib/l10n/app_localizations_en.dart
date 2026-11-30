@@ -742,4 +742,67 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get errorOwnerCannotLeave => 'You own this list, so you can’t leave it.';
+
+  @override
+  String get accountTitle => 'Account';
+
+  @override
+  String get accountEdit => 'Edit';
+
+  @override
+  String get accountPrivacyPolicy => 'Privacy policy';
+
+  @override
+  String get accountDelete => 'Delete account';
+
+  @override
+  String get privacyUpdated => 'Updated November 2026';
+
+  @override
+  String get privacyCollectTitle => 'What we collect';
+
+  @override
+  String get privacyCollectBody =>
+      'Your email address, display name, Lists, Items, Item history, Memberships, and cryptographic hashes (SHA-256) of Share links — never the plaintext share token.';
+
+  @override
+  String get privacyUseTitle => 'How we use it';
+
+  @override
+  String get privacyUseBody =>
+      'Only to sign you in, sync your Lists across your devices (including offline), and share them with the Members you choose. We do not show ads, track you across other apps, or sell your data.';
+
+  @override
+  String get privacyStorageTitle => 'Where your data lives';
+
+  @override
+  String get privacyStorageBody =>
+      'Application data (profile, Lists, Items, Item history, and Memberships) is stored in PostgreSQL on Neon and processed on Google Cloud Run, both in São Paulo, Brazil. Firebase Authentication (Google) stores sign-in credentials and your email address in the United States. Telemetry and logs strip personal identifiers such as IP address and user-agent.';
+
+  @override
+  String get privacyDeleteTitle => 'Deleting your account';
+
+  @override
+  String get privacyDeleteBody =>
+      'You can delete your account anytime in Account → Delete account with no waiting period. Your personal data, Firebase Authentication account, and every List you own are permanently deleted for everyone. Items you added or checked on other people’s Lists stay as “former member” without your name. Soft-deleted Lists are purged after 30 days, and Share links expire after 7 days.';
+
+  @override
+  String get privacyRightsTitle => 'Your rights (LGPD)';
+
+  @override
+  String get privacyRightsBody =>
+      'Under Brazil’s General Data Protection Law (LGPD — Law No. 13,709/2018), you can confirm processing, access or correct your data (including changing your display name in the app), request anonymization, deletion, or portability, and revoke consent. Contact privacy@cesta.tsantana.dev for privacy questions or requests.';
+
+  @override
+  String get deleteAccountTitle => 'Delete your account?';
+
+  @override
+  String get deleteAccountBody =>
+      'Your account and personal data will be deleted permanently. Items you added to other people’s lists will stay as “former member”.';
+
+  @override
+  String get deleteAccountOwnedListsHeading => 'These lists will be deleted for everyone:';
+
+  @override
+  String get errorDeleteAccountUnauthenticated => 'Your session expired. Sign in again to delete your account.';
 }
