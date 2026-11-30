@@ -12,6 +12,7 @@ Cloud Run + Neon in São Paulo, Firebase in front (ADR-0003, ADR-0005). Two envi
 | --- | --- |
 | `terraform/modules/environment/` | Everything one environment needs: Cloud Run service, migrations job and daily purge job (Cloud Scheduler), Neon project, secrets, service accounts, CI identity (OIDC), Firebase Hosting and custom domain, budgets, kill switch. |
 | `terraform/envs/{dev,prod}/` | Root modules. `terraform.tfvars` and `backend.hcl` hold the (non-secret) project settings. |
+| `terraform/grafana/` | Root module for the Grafana Cloud stack that dev and prod share: the `Cesta` folder and the dashboards in `dashboards/*.json` (see [Grafana dashboards](#grafana-dashboards)). |
 | `functions/billing-kill-switch/` | Cloud Function that detaches billing when spend reaches the hard limit. |
 | `../hosting/` | `firebase.json` (rewrites `/api/**` and `/health` to Cloud Run, `/join/**` to the store fallback page for Share links), the `.well-known` deep-link files, and `test/` (`node --test 'hosting/test/*.test.mjs'`). Values marked `REPLACE_ME_` (Apple team ID, Android signing SHA-256, App Store ID) are filled in once the store accounts exist. |
 | `../.github/workflows/deploy.yml` | Build, migrate, deploy, smoke test. |
@@ -93,6 +94,30 @@ Tools: `gcloud`, Terraform 1.17.2. Replace `$PROJECT` with the environment's pro
 
 9. **prod only.** Once prod is applied, set `prod_project_id` in `envs/dev/terraform.tfvars` and apply dev again. This lets prod's deployer copy images from dev.
 
+## Grafana dashboards
+
+dev and prod send to one Grafana Cloud stack, so its dashboards live in their own root, `terraform/grafana/`, with state in the prod state bucket under `cesta/grafana`. It owns the `Cesta` folder and the **Service health** and **Sync health** dashboards. Every dashboard picks its data sources through the `prom` and `tempo` variables and filters by `env` (`deployment_environment_name`, default `prod`), so no data-source UID is committed.
+
+**Token.** In the stack: Administration → Users and access → Service accounts → Add service account `cesta-terraform`, role **No basic role**. Under Permissions, give it only **Dashboards** (create, read, write, delete) and **Folders** (create, read, write, delete). Then Add service account token. Keep the token out of the repo: put it in `private.auto.tfvars` or export it as `GRAFANA_AUTH`.
+
+**Apply.** Copy `private.auto.tfvars.example` to `private.auto.tfvars` (gitignored) and set `grafana_url` to the stack URL, plus `grafana_auth` unless you use `GRAFANA_AUTH`. You need read/write on the prod state bucket.
+
+```sh
+gcloud auth application-default login
+cd terraform/grafana
+terraform init -backend-config=backend.hcl
+terraform plan
+terraform apply
+```
+
+**Changing a dashboard.** Terraform overwrites whatever is on the stack, so edit, export and commit in one go:
+
+1. Edit the dashboard in the UI (Save as a copy if you want to experiment) and save.
+2. Share → Export → **Export for sharing externally off** → Save to file (or View JSON and copy).
+3. Replace `dashboards/<name>.json` with it, set the top-level `"id"` to `null`, and keep the `uid`.
+4. Run `./check-dashboards.sh`. It rejects hard-coded data-source UIDs, missing `prom`/`tempo`/`env` variables, `__inputs`/`__requires`, PromQL without `deployment_environment_name="$env"` in every selector, and unbounded labels (user, list, item and device IDs, trace IDs, URLs, `instance`). `./check-dashboards.test.sh` tests the checker itself.
+5. `terraform apply`, then commit.
+
 ## Deploying
 
 - **dev:** merge to `main`. When CI passes, `deploy.yml` builds the image, runs `cesta migrate` as the `cesta-migrate` job, deploys `cesta-backend`, points the `cesta-purge` job at the new image, deploys Hosting, and runs `.github/scripts/smoke-test.sh`. The run summary shows the image digest.
@@ -101,7 +126,7 @@ Tools: `gcloud`, Terraform 1.17.2. Replace `$PROJECT` with the environment's pro
 ## Checks
 
 - **Bypass:** the smoke test asserts that `<run.app URL>/health` answers 404. Cloud Run's default URL can't be turned off, because Firebase Hosting rewrites use it. Instead, the backend serves only requests whose `X-Forwarded-Host` is `PUBLIC_HOST`, which Firebase Hosting sets. Anyone can forge the header, so this stops scanners and casual bypass. Firebase App Check is the real gate. If the smoke test's first request (through Hosting) gets a 404, Hosting isn't sending the header as expected: check the header the backend received in the request logs.
-- **Traces:** in Grafana Cloud → Explore → Tempo, query `{resource.service.name="cesta-backend"}`. The service sets `OTEL_TRACES_SAMPLER=always_on`; without it, Google's front end marks most requests "not sampled" and no spans are exported, with no errors either. Spans have no `client.address`, `network.peer.*` or `user_agent.original` (the backend drops them before export).
+- **Traces:** in Grafana Cloud → Dashboards → Cesta → **Service health**, pick the environment and check that traffic shows up; the slowest-routes table links to the matching traces in Tempo. To look at spans directly, go to Explore → Tempo and query `{resource.service.name="cesta-backend"}`. The service sets `OTEL_TRACES_SAMPLER=always_on`; without it, Google's front end marks most requests "not sampled" and no spans are exported, with no errors either. Spans have no `client.address`, `network.peer.*` or `user_agent.original` (the backend drops them before export).
   Cloud Run throttles the CPU between requests, so spans are exported during later requests or when the instance shuts down. Expect them to show up a little late on an idle dev, not as each request finishes.
 - **Kill switch (dev):** simulate a budget notification over the limit, then confirm billing is detached and re-link it:
 
