@@ -96,7 +96,7 @@ Tools: `gcloud`, Terraform 1.17.2. Replace `$PROJECT` with the environment's pro
 
 ## Grafana dashboards
 
-dev and prod send to one Grafana Cloud stack, so its dashboards live in their own root, `terraform/grafana/`, with state in the prod state bucket under `cesta/grafana`. It owns the `Cesta` folder and the **Service health** and **Sync health** dashboards. Every dashboard picks its data sources through the `prom` and `tempo` variables and filters by `env` (`deployment_environment_name`, default `prod`), so no data-source UID is committed.
+dev and prod send to one Grafana Cloud stack, so its dashboards live in their own root, `terraform/grafana/`, with state in the prod state bucket under `cesta/grafana`. It owns the `Cesta` folder and the **Service health** and **Sync health** dashboards. Every dashboard picks its data sources through the `prom` and `tempo` variables and filters by `env` (`deployment_environment_name`, default `prod`), so no data-source UID is committed. The dashboards assume Grafana Cloud's OTLP endpoint promotes the `deployment.environment.name` and `service.version` resource attributes to metric labels; if panels are empty on dev, check that first.
 
 **Token.** In the stack: Administration → Users and access → Service accounts → Add service account `cesta-terraform`, role **No basic role**. Under Permissions, give it only **Dashboards** (create, read, write, delete) and **Folders** (create, read, write, delete). Then Add service account token. Keep the token out of the repo: put it in `private.auto.tfvars` or export it as `GRAFANA_AUTH`.
 
@@ -115,7 +115,7 @@ terraform apply
 1. Edit the dashboard in the UI (Save as a copy if you want to experiment) and save.
 2. Share → Export → **Export for sharing externally off** → Save to file (or View JSON and copy).
 3. Replace `dashboards/<name>.json` with it, set the top-level `"id"` to `null`, and keep the `uid`.
-4. Run `./check-dashboards.sh`. It rejects hard-coded data-source UIDs, missing `prom`/`tempo`/`env` variables, `__inputs`/`__requires`, PromQL without `deployment_environment_name="$env"` in every selector, and unbounded labels (user, list, item and device IDs, trace IDs, URLs, `instance`). `./check-dashboards.test.sh` tests the checker itself.
+4. Run `./check-dashboards.sh`. It covers the variables, data-source UIDs (in panels and in Explore links), export leftovers, env filters (in PromQL and in Explore links) and unbounded labels. The full rule list is at the end of the jq program in `check-dashboards.sh`; each rule is defined above it. `./check-dashboards.test.sh` tests the checker itself.
 5. `terraform apply`, then commit.
 
 ## Deploying

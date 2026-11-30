@@ -110,6 +110,7 @@ def explore_links_use_datasource_vars:
   | unique[]
   | hardcoded_uid_problem(" in link");
 
+# The rules. infra/README.md points here instead of repeating them.
 require_datasource_var("prom"; "prometheus"),
 require_datasource_var("tempo"; "tempo"),
 require_env_var,
