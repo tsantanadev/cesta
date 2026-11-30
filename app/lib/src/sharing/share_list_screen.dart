@@ -176,9 +176,9 @@ class _ShareListScreenState extends State<ShareListScreen> {
                 CesMemberRow(
                   key: ValueKey(member.id),
                   initials: initialsOf(member.displayName),
-                  displayName: member.id == myId ? l10n.memberYou(member.displayName) : member.displayName,
-                  roleLabel: member.role == Role.owner ? l10n.roleOwner : l10n.roleEditor,
-                  colorIndex: i,
+                  name: member.id == myId ? l10n.memberYou(member.displayName) : member.displayName,
+                  role: member.role == Role.owner ? l10n.roleOwner : l10n.roleEditor,
+                  avatarIndex: i,
                   removeTooltip: member.role == Role.editor ? l10n.memberRemoveTooltip(member.displayName) : null,
                   onRemove: member.role == Role.editor && _removingUserId != member.id
                       ? () => unawaited(_confirmRemove(member, list?.name ?? ''))

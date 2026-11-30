@@ -666,6 +666,12 @@ class AppLocalizationsPt extends AppLocalizations {
   String get membersTitle => 'Membros';
 
   @override
+  String membersListHeader(String list, int count) {
+    String _temp0 = intl.Intl.pluralLogic(count, locale: localeName, other: '$count membros', one: '1 membro');
+    return '$list · $_temp0';
+  }
+
+  @override
   String memberYou(String name) {
     return '$name (você)';
   }
@@ -712,4 +718,18 @@ class AppLocalizationsPt extends AppLocalizations {
   String shareMemberCountOfLimit(int count, int limit) {
     return '$count de $limit membros';
   }
+
+  @override
+  String get membersLeaveList => 'Sair da lista';
+
+  @override
+  String membersLeaveTitle(String list) {
+    return 'Sair de $list?';
+  }
+
+  @override
+  String get membersLeaveBody => 'Você vai perder o acesso a esta lista. Os itens que adicionou continuam nela.';
+
+  @override
+  String get errorOwnerCannotLeave => 'Você é dono desta lista, então não pode sair dela.';
 }

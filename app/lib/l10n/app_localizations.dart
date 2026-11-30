@@ -1202,25 +1202,31 @@ abstract class AppLocalizations {
   /// **'Former member'**
   String get listCheckedByFormerMember;
 
-  /// Title of the Editor Members screen (18), and tooltip of the overlapping Member avatars on a List's top bar.
+  /// Title of the Editor's Members screen (18), and tooltip of the overlapping Member avatars on a List's top bar.
   ///
   /// In en, this message translates to:
   /// **'Members'**
   String get membersTitle;
 
-  /// How the signed-in User's own row is labelled in a List's Member list.
+  /// Heading over the Members on the Editor's Members screen (18).
+  ///
+  /// In en, this message translates to:
+  /// **'{list} · {count, plural, =1{1 member} other{{count} members}}'**
+  String membersListHeader(String list, int count);
+
+  /// How a Member row labels the signed-in User.
   ///
   /// In en, this message translates to:
   /// **'{name} (you)'**
   String memberYou(String name);
 
-  /// Role label for the List's Owner.
+  /// Role label on a Member row for the List's Owner.
   ///
   /// In en, this message translates to:
   /// **'Owner'**
   String get roleOwner;
 
-  /// Role label for a List Editor.
+  /// Role label on a Member row for an Editor.
   ///
   /// In en, this message translates to:
   /// **'Editor'**
@@ -1273,6 +1279,30 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{count} of {limit} members'**
   String shareMemberCountOfLimit(int count, int limit);
+
+  /// Action on the Members screen (18) and Leave list sheet (18b) that ends the Editor's membership on the List.
+  ///
+  /// In en, this message translates to:
+  /// **'Leave list'**
+  String get membersLeaveList;
+
+  /// Title of the Leave list confirmation sheet (18b).
+  ///
+  /// In en, this message translates to:
+  /// **'Leave {list}?'**
+  String membersLeaveTitle(String list);
+
+  /// Body of the Leave list confirmation sheet (18b).
+  ///
+  /// In en, this message translates to:
+  /// **'You’ll lose access to this list. Items you added stay on it.'**
+  String get membersLeaveBody;
+
+  /// Shown if the server reports that the Owner tried to leave a List.
+  ///
+  /// In en, this message translates to:
+  /// **'You own this list, so you can’t leave it.'**
+  String get errorOwnerCannotLeave;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

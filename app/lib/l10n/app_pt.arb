@@ -187,6 +187,7 @@
   "formerMember": "ex-membro",
   "listCheckedByFormerMember": "Ex-membro",
   "membersTitle": "Membros",
+  "membersListHeader": "{list} · {count, plural, =1{1 membro} other{{count} membros}}",
   "memberYou": "{name} (você)",
   "roleOwner": "Dono",
   "roleEditor": "Editor",
@@ -197,5 +198,9 @@
   "removeMemberConfirm": "Remover {name}",
   "shareListFullTitle": "Esta lista está cheia",
   "shareListFullBody": "Uma lista pode ter até {limit} membros. Remova alguém para outra pessoa entrar.",
-  "shareMemberCountOfLimit": "{count} de {limit} membros"
+  "shareMemberCountOfLimit": "{count} de {limit} membros",
+  "membersLeaveList": "Sair da lista",
+  "membersLeaveTitle": "Sair de {list}?",
+  "membersLeaveBody": "Você vai perder o acesso a esta lista. Os itens que adicionou continuam nela.",
+  "errorOwnerCannotLeave": "Você é dono desta lista, então não pode sair dela."
 }
