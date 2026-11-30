@@ -68,8 +68,6 @@ class _ShareListScreenState extends State<ShareListScreen> {
 
   ListSummary? get _list => widget.lists.lists.where((l) => l.id == widget.listId).firstOrNull;
 
-  List<MemberSummary> get _shownMembers => _members.isNotEmpty ? _members : (_list?.members ?? const []);
-
   Future<void> _load() async {
     final (sharingResult, membersResult) = await (
       widget.sharing.stateOf(widget.listId),
@@ -140,7 +138,7 @@ class _ShareListScreenState extends State<ShareListScreen> {
       builder: (context, _) {
         final list = _list;
         final link = _link;
-        final members = _shownMembers;
+        final members = shownMembers(_members, list);
         final myId = widget.session.user?.id;
         final memberCount = members.isNotEmpty ? members.length : list?.memberCount;
         final maxMembers = _maxMembers;
@@ -176,8 +174,8 @@ class _ShareListScreenState extends State<ShareListScreen> {
                 CesMemberRow(
                   key: ValueKey(member.id),
                   initials: initialsOf(member.displayName),
-                  name: member.id == myId ? l10n.memberYou(member.displayName) : member.displayName,
-                  role: member.role == Role.owner ? l10n.roleOwner : l10n.roleEditor,
+                  name: memberDisplayName(l10n, member, myId),
+                  role: memberRoleLabel(l10n, member.role),
                   avatarIndex: i,
                   removeTooltip: member.role == Role.editor ? l10n.memberRemoveTooltip(member.displayName) : null,
                   onRemove: member.role == Role.editor && _removingUserId != member.id

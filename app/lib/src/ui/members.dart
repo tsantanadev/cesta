@@ -13,7 +13,7 @@ class CesAvatarStack extends StatelessWidget {
     required this.names,
     this.totalCount,
     this.avatarSize = 32,
-    this.borderColor,
+    this.onCard = false,
     this.tooltip,
     this.onTap,
   });
@@ -24,8 +24,9 @@ class CesAvatarStack extends StatelessWidget {
   final int? totalCount;
   final double avatarSize;
 
-  /// Ring colour around each circle; defaults to the screen background (`surface`).
-  final Color? borderColor;
+  /// Uses the card surface colour for the 2 dp ring when placed on a card
+  /// (e.g. a List card) instead of the screen background.
+  final bool onCard;
 
   /// Accessible label and tooltip when interactive ([onTap] != null).
   final String? tooltip;
@@ -38,7 +39,7 @@ class CesAvatarStack extends StatelessWidget {
     final total = totalCount != null && totalCount! > names.length ? totalCount! : names.length;
     if (total == 0) return const SizedBox.shrink();
     final scheme = Theme.of(context).colorScheme;
-    final ring = borderColor ?? scheme.surface;
+    final ring = onCard ? scheme.surfaceContainerLowest : scheme.surface;
     final shown = names.take(_maxShown).toList();
     final overflow = total > _maxShown ? total - _maxShown : 0;
     final circleCount = shown.length + (overflow > 0 ? 1 : 0);
@@ -110,7 +111,7 @@ class CesAvatarStack extends StatelessWidget {
 
 /// One Member row on Members (18) or Share list (06): a 36 dp [CesAvatar], the
 /// Member's [name], their [role] label on the right, and an optional subtle
-/// remove button ([removeTooltip]/[onRemove]) or custom [trailing] widget.
+/// remove button ([removeTooltip]/[onRemove]).
 class CesMemberRow extends StatelessWidget {
   const CesMemberRow({
     super.key,
@@ -120,7 +121,6 @@ class CesMemberRow extends StatelessWidget {
     this.avatarIndex = 0,
     this.removeTooltip,
     this.onRemove,
-    this.trailing,
   });
 
   final String initials;
@@ -131,7 +131,6 @@ class CesMemberRow extends StatelessWidget {
   /// Tooltip of the subtle remove button; shown on Editor rows for the Owner.
   final String? removeTooltip;
   final VoidCallback? onRemove;
-  final Widget? trailing;
 
   @override
   Widget build(BuildContext context) {
@@ -175,11 +174,7 @@ class CesMemberRow extends StatelessWidget {
                   padding: EdgeInsets.zero,
                   tapTargetSize: MaterialTapTargetSize.padded,
                 ),
-              )
-            else if (trailing case final trailing?) ...[
-              const SizedBox(width: 4),
-              trailing,
-            ],
+              ),
           ],
         ),
       ),

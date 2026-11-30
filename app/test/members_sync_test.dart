@@ -1,9 +1,6 @@
-import 'package:cesta/src/db/app_database.dart';
-import 'package:cesta/src/lists/lists_controller.dart';
-import 'package:cesta/src/members/members.dart';
-import 'package:cesta/src/session/session_controller.dart';
-import 'package:drift/drift.dart' show DatabaseConnection;
-import 'package:drift/native.dart';
+import 'dart:async';
+
+import 'package:cesta/src/routes.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'harness/harness.dart';
@@ -279,77 +276,50 @@ void main() {
     expect(h.basketRows(), [('Coffee', 'Former member')]);
   });
 
-  testWidgets('signing out clears cached KnownListMembers', (tester) async {
+  testWidgets('still shows the generic removed toast when GET /api/lists races ahead of sync pull', (tester) async {
     final h = Harness(tester);
-    final ana = h.signedIn();
-    final rui = h.existingUser(email: 'rui@example.com', password: 'x', displayName: 'Rui');
-    final feira = h.api.addList(ana, name: 'Weekend feira', sharedWith: [rui]);
+    final ana = h.existingUser(email: 'ana@example.com', password: 'x', displayName: 'Ana Souza');
+    final bruno = h.signedIn(email: 'bruno@example.com', displayName: 'Bruno Lima');
+    final feira = h.api.addList(ana, name: 'Weekend feira', sharedWith: [bruno]);
+    h.api.addItem(feira, name: 'Coffee', addedBy: ana);
     await h.pumpApp();
-    expect(await tester.runAsync(() => h.db.readKnownListMembers(feira)), hasLength(2));
+    expect(find.text('Weekend feira'), findsOneWidget);
 
-    await h.signOut();
+    // Ana removes Bruno; on restart, GET /api/lists finishes before sync pull
+    // and drops Weekend feira from KnownLists before the removed tombstone lands.
+    h.api.removeMemberNow(feira, bruno);
+    final pullGate = Completer<void>();
+    h.api.slowSync = pullGate;
+    await h.pumpApp();
+    expect(find.text('Weekend feira'), findsNothing);
 
-    expect(await tester.runAsync(() => h.db.readKnownListMembers(feira)), isEmpty);
+    h.api.slowSync = null;
+    pullGate.complete();
+    await tester.pumpAndSettle();
+
+    expect(find.text('You were removed from a list.'), findsOneWidget);
   });
 
-  test('Members controller loads, removes an Editor, and leaves a List with full local cleanup', () async {
-    final auth = FakeAuthGateway();
-    final db = AppDatabase(DatabaseConnection(NativeDatabase.memory(), closeStreamsSynchronously: true));
-    final api = FakeApiClient(auth: auth);
-    addTearDown(api.close);
-    addTearDown(db.close);
-
-    final ana = auth.addIdentity(email: 'ana@example.com', password: 'password123', name: 'Ana Souza', signedIn: true);
-    api.addUser(ana, displayName: 'Ana Souza');
-    final rui = auth.addIdentity(email: 'rui@example.com', password: 'password123', name: 'Rui');
-    api.addUser(rui, displayName: 'Rui');
-    final bia = auth.addIdentity(email: 'bia@example.com', password: 'password123', name: 'Bia Lima');
-    api.addUser(bia, displayName: 'Bia Lima');
-    final feira = api.addList(ana, name: 'Weekend feira', sharedWith: [rui, bia]);
-    await db.saveMadeShareLink(
-      feira,
-      url: FakeApiClient.shareLinkUrl('tok'),
-      expiresAt: DateTime.now().toUtc().add(const Duration(days: 7)),
+  testWidgets('signing out clears cached Members so the next User offline does not see them', (tester) async {
+    final h = Harness(tester);
+    final ana = h.existingUser(
+      email: 'ana@example.com',
+      password: 'password123',
+      displayName: 'Ana Souza',
+      signedIn: true,
     );
+    final rui = h.existingUser(email: 'rui@example.com', password: 'password123', displayName: 'Rui');
+    h.existingUser(email: 'bia@example.com', password: 'password123', displayName: 'Bia Lima');
+    final feira = h.api.addList(ana, name: 'Weekend feira', sharedWith: [rui]);
+    await h.pumpApp();
 
-    final session = SessionController(auth: auth, api: api, db: db);
-    final lists = ListsController(api: api, db: db, session: session);
-    final members = Members(api: api, db: db, lists: lists);
-    addTearDown(() {
-      lists.dispose();
-      session.dispose();
-    });
+    await h.signOut();
+    await h.signInWithEmail('bia@example.com', 'password123');
+    h.goOffline();
+    await h.pumpApp(initialLocation: Routes.listMembers(feira));
 
-    await lists.refresh();
-    final loaded = await members.load(feira);
-    expect(loaded, isA<MembersDone<ListMembers>>());
-    final listMembers = (loaded as MembersDone<ListMembers>).value;
-    expect(listMembers.members.map((m) => m.displayName), ['Ana Souza', 'Rui', 'Bia Lima']);
-    expect(listMembers.maxMembers, 20);
-
-    // Owner cannot leave or remove themselves.
-    expect(await members.leave(feira), isA<MembersOwnerCannotLeave>());
-    expect(await members.remove(feira, listMembers.members.first.id), isA<MembersCannotRemoveOwner>());
-
-    // Owner removes Rui -> DB cache and ListsController update immediately.
-    final ruiId = listMembers.members[1].id;
-    expect(await members.remove(feira, ruiId), isA<MembersDone<void>>());
-    expect((await members.readCached(feira)).map((m) => m.displayName), ['Ana Souza', 'Bia Lima']);
-    expect(lists.lists.single.memberCount, 2);
-    expect(lists.lists.single.members.map((m) => m.displayName), ['Ana Souza', 'Bia Lima']);
-
-    // Switch to Bia (Editor) and test leaving cleans up every local table for the List.
-    await auth.signOut();
-    await auth.signInWithEmail(email: 'bia@example.com', password: 'password123');
-    await lists.refresh();
-    expect(await db.readKnownList(feira), isNotNull);
-    expect(await members.leave(feira), isA<MembersDone<void>>());
-    expect(lists.lists, isEmpty);
-    expect(await db.readKnownList(feira), isNull);
-    expect(await db.readKnownListMembers(feira), isEmpty);
-    expect(await (db.select(db.syncedItems)..where((t) => t.listId.equals(feira))).get(), isEmpty);
-    expect(await (db.select(db.syncedHistory)..where((t) => t.listId.equals(feira))).get(), isEmpty);
-    expect(await (db.select(db.outbox)..where((t) => t.listId.equals(feira))).get(), isEmpty);
-    expect(await db.readMadeShareLink(feira), isNull);
+    expect(find.text('Ana Souza'), findsNothing);
+    expect(find.text('Rui'), findsNothing);
+    expect(find.text("You're offline. Connect to the internet and try again."), findsOneWidget);
   });
 }

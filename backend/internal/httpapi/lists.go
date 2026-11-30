@@ -225,7 +225,7 @@ func apiListSummary(l lists.Summary, unchecked int, names map[uuid.UUID]string) 
 		Name:               l.Name,
 		Role:               Role(l.Role),
 		UncheckedItemCount: unchecked,
-		MemberCount:        l.MemberCount,
+		MemberCount:        len(l.Members),
 		Members:            apiMembers(l.Members, names),
 		CreatedAt:          l.CreatedAt,
 	}

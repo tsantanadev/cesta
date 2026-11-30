@@ -116,31 +116,38 @@ type position struct {
 	id  uuid.UUID
 }
 
-func (p position) String() string {
-	return base64.RawURLEncoding.EncodeToString([]byte("v1:" + strconv.FormatInt(p.seq, 10) + ":" + p.id.String()))
+// cursor formats p as an opaque pull cursor. initialContinuation encodes that
+// more pages remain in an initial pull, so subsequent pages keep skipping
+// pre-existing ended-membership tombstones until the final page finishes.
+func (p position) cursor(initialContinuation bool) string {
+	prefix := "v1:"
+	if initialContinuation {
+		prefix = "v1i:"
+	}
+	return base64.RawURLEncoding.EncodeToString([]byte(prefix + strconv.FormatInt(p.seq, 10) + ":" + p.id.String()))
 }
 
-func parseCursor(c string) (position, error) {
+func parseCursor(c string) (pos position, initial bool, err error) {
 	if c == "" {
-		return position{}, nil
+		return position{}, true, nil
 	}
 	raw, err := base64.RawURLEncoding.DecodeString(c)
 	if err != nil {
-		return position{}, ErrInvalidCursor
+		return position{}, false, ErrInvalidCursor
 	}
 	parts := strings.Split(string(raw), ":")
-	if len(parts) != 3 || parts[0] != "v1" {
-		return position{}, ErrInvalidCursor
+	if len(parts) != 3 || (parts[0] != "v1" && parts[0] != "v1i") {
+		return position{}, false, ErrInvalidCursor
 	}
 	seq, err := strconv.ParseInt(parts[1], 10, 64)
 	if err != nil || seq < 0 {
-		return position{}, ErrInvalidCursor
+		return position{}, false, ErrInvalidCursor
 	}
 	id, err := uuid.Parse(parts[2])
 	if err != nil {
-		return position{}, ErrInvalidCursor
+		return position{}, false, ErrInvalidCursor
 	}
-	return position{seq: seq, id: id}, nil
+	return position{seq: seq, id: id}, parts[0] == "v1i", nil
 }
 
 // Pull returns the changes past cursor that userID should see, at most limit
@@ -152,11 +159,10 @@ func (s *Service) Pull(ctx context.Context, userID uuid.UUID, cursor string, lim
 	if limit < 1 || limit > MaxPullLimit {
 		return Changes{}, ErrInvalidLimit
 	}
-	from, err := parseCursor(cursor)
+	from, initial, err := parseCursor(cursor)
 	if err != nil {
 		return Changes{}, err
 	}
-	initial := cursor == ""
 	var out Changes
 	// One snapshot for the Lists the User sees and their changes.
 	err = pgx.BeginTxFunc(ctx, s.db, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly},
@@ -325,7 +331,7 @@ func (s *Service) pull(
 			}
 		}
 	}
-	out.Cursor = last.String()
+	out.Cursor = last.cursor(initial && out.HasMore)
 	return out, nil
 }
 

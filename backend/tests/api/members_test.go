@@ -330,6 +330,58 @@ func TestAnInitialPullSkipsEndedMembershipTombstones(t *testing.T) {
 	}
 }
 
+func TestAPaginatedInitialPullSkipsEndedMembershipTombstones(t *testing.T) {
+	srv := testkit.NewServer(t, generousRateLimits())
+	ana, bruno := srv.As(testkit.Ana), srv.As(testkit.Bruno)
+	brunoID := userIDOf(t, bruno)
+	createList(t, ana, groceriesID, "Groceries")
+	createList(t, ana, otherListID, "Bakery")
+	join(t, bruno, makeShareLink(t, ana, groceriesID)).RequireStatus(t, http.StatusOK)
+	join(t, bruno, makeShareLink(t, ana, otherListID)).RequireStatus(t, http.StatusOK)
+	brunosList := uuid.NewString()
+	createList(t, bruno, brunosList, "Mine")
+
+	// Interleave Items on Bruno's active List with ended memberships both
+	// between pages and after the last active Item.
+	pushOK(t, bruno, createItem(brunosList, milkID, `{"name": "Milk"}`))
+	ana.Delete(t, "/api/lists/"+groceriesID+"/members/"+brunoID).RequireStatus(t, http.StatusNoContent)
+	pushOK(t, bruno, createItem(brunosList, breadID, `{"name": "Bread"}`))
+	bruno.Post(t, "/api/lists/"+otherListID+"/leave", "").RequireStatus(t, http.StatusNoContent)
+
+	var got pulled
+	cursor, pages := "", 0
+	for {
+		p := pullPage(t, bruno, cursor, 1)
+		pages++
+		got.Items = append(got.Items, p.Items...)
+		got.Tombstones = append(got.Tombstones, p.Tombstones...)
+		cursor = p.Cursor
+		if !p.HasMore {
+			break
+		}
+	}
+	if pages != 2 || len(got.Items) != 2 || len(got.Tombstones) != 0 {
+		t.Fatalf("paginated initial pull = %+v in %d pages, want 2 items and 0 tombstones in 2 pages", got, pages)
+	}
+
+	// Next incremental pull must not surface historical ended memberships.
+	next := pullAll(t, bruno, cursor)
+	if len(next.Items) != 0 || len(next.Tombstones) != 0 || next.Cursor != cursor {
+		t.Fatalf("incremental pull after paginated initial = %+v, want empty and same cursor", next)
+	}
+
+	// Subsequent removals after the initial pull completes are delivered normally.
+	thirdList := uuid.NewString()
+	createList(t, ana, thirdList, "Hardware")
+	join(t, bruno, makeShareLink(t, ana, thirdList)).RequireStatus(t, http.StatusOK)
+	ana.Delete(t, "/api/lists/"+thirdList+"/members/"+brunoID).RequireStatus(t, http.StatusNoContent)
+	after := pullAll(t, bruno, next.Cursor)
+	if len(after.Tombstones) != 1 ||
+		after.Tombstones[0] != (tombstone{Type: "list", ID: thirdList, Reason: "removed"}) {
+		t.Fatalf("pull after subsequent removal = %+v, want removed tombstone for Hardware", after)
+	}
+}
+
 func TestARemovedOrDepartedEditorCanRejoinViaAShareLink(t *testing.T) {
 	srv := testkit.NewServer(t, testkit.WithMaxMembersPerList(2))
 	ana, bruno, carla := srv.As(testkit.Ana), srv.As(testkit.Bruno), srv.As(carlaIdentity)

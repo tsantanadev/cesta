@@ -87,10 +87,6 @@ class Members {
   /// Editors by joinedAt ascending.
   Stream<List<MemberSummary>> watch(String listId) => _db.watchKnownListMembers(listId);
 
-  /// The cached active Members of List [listId], Owner first and then Editors
-  /// by joinedAt ascending.
-  Future<List<MemberSummary>> readCached(String listId) => _db.readKnownListMembers(listId);
-
   /// Loads the active Members of List [listId] and the Member limit from the
   /// server, updating the local cache and [ListsController].
   Future<MembersResult<ListMembers>> load(String listId) => _call(() async {
@@ -122,14 +118,14 @@ class Members {
     };
   });
 
-  /// Ends the signed-in Editor's membership on List [listId], purging the List
-  /// and all of its local data (Items, history, Members, outbox, Share link).
+  /// Ends the signed-in Editor's membership on List [listId], forgetting the
+  /// List and all of its local data (Items, history, Members, outbox, Share link).
   Future<MembersResult<void>> leave(String listId) => _call(() async {
     return switch (await _api.leaveList(listId: listId)) {
-      LeaveList204() => await _purgeList(listId, const MembersDone<void>(null)),
-      LeaveList404() => await _purgeList(listId, const MembersListGone()),
+      LeaveList204() => await _forgetList(listId, const MembersDone<void>(null)),
+      LeaveList404() => await _forgetList(listId, const MembersListGone()),
       LeaveList409(:final value) when value.code == ApiErrorCode.ownerCannotLeave => const MembersOwnerCannotLeave(),
-      LeaveList409() => await _purgeList(listId, const MembersListGone()),
+      LeaveList409() => await _forgetList(listId, const MembersListGone()),
       LeaveList429() => const MembersRateLimited(),
       LeaveList400() || LeaveList401() => const MembersFailed(),
     };
@@ -147,8 +143,8 @@ class Members {
     return result;
   }
 
-  Future<MembersResult<void>> _purgeList(String listId, MembersResult<void> result) async {
-    await _db.purgeListData(listId);
+  Future<MembersResult<void>> _forgetList(String listId, MembersResult<void> result) async {
+    await _db.forgetListData(listId);
     _lists.changed(gone: {listId}, toBuy: const {});
     return result;
   }

@@ -240,7 +240,7 @@ class SyncEngine {
     _retry = Timer(delay > maxRetry ? maxRetry : delay, () => unawaited(sync()));
   }
 
-  /// Pushes the outbox, oldest change first; returns List IDs already purged
+  /// Pushes the outbox, oldest change first; returns List IDs already forgotten
   /// because the server rejected changes with `not_a_member`.
   ///
   /// A push the server can't take right now (no connection, 5xx, 429, 401)
@@ -300,12 +300,12 @@ class SyncEngine {
     return null;
   }
 
-  /// Purges all local data for List [listId] after the server rejected a push
+  /// Forgets all local data for List [listId] after the server rejected a push
   /// with `not_a_member`, and emits a single removal event.
   Future<void> _handleNotAMember(String listId, int generation) async {
     final cached = await _db.readKnownList(listId);
     if (generation != _generation) return;
-    await _db.purgeListData(listId);
+    await _db.forgetListData(listId);
     if (generation != _generation) return;
     if (!_listsChanged.isClosed) {
       _listsChanged.add(
@@ -390,10 +390,11 @@ class SyncEngine {
               if (t.listId case final listId?) touched.add(listId);
             case TombstoneType.list:
               final cached = await _db.readKnownList(t.id);
-              await _db.purgeListData(t.id);
+              await _db.forgetListData(t.id);
               gone.add(t.id);
-              if (!alreadyRemoved.contains(t.id) && cached != null) {
-                goneDetails.add(GoneList(id: t.id, name: cached.name, reason: t.reason ?? TombstoneReason.deleted));
+              final reason = t.reason ?? TombstoneReason.deleted;
+              if (!alreadyRemoved.contains(t.id) && (cached != null || reason == TombstoneReason.removed)) {
+                goneDetails.add(GoneList(id: t.id, name: cached?.name, reason: reason));
               }
           }
         }

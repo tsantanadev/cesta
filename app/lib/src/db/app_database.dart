@@ -323,7 +323,7 @@ class AppDatabase extends _$AppDatabase {
 
   /// Forgets everything stored locally for List [listId]: the List, its Items,
   /// Item history, cached Members, pending outbox changes and Share link.
-  Future<void> purgeListData(String listId) => transaction(() async {
+  Future<void> forgetListData(String listId) => transaction(() async {
     await (delete(syncedItems)..where((t) => t.listId.equals(listId))).go();
     await (delete(syncedHistory)..where((t) => t.listId.equals(listId))).go();
     await (delete(outbox)..where((t) => t.listId.equals(listId))).go();
