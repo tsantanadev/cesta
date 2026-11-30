@@ -12,6 +12,8 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/metric"
 
 	"github.com/tsantanadev/cesta/backend/internal/httpapi"
 	"github.com/tsantanadev/cesta/backend/internal/identity"
@@ -49,6 +51,9 @@ type Deps struct {
 	// MaxMembersPerList is how many Members a List can have, including the Owner.
 	// 0 means membership.DefaultMaxPerList.
 	MaxMembersPerList int
+	// MeterProvider records the backend's own metrics. nil means
+	// otel.GetMeterProvider(), a no-op unless telemetry export is on.
+	MeterProvider metric.MeterProvider
 }
 
 // RateLimits are the per-client-IP and per-User request limits.
@@ -81,8 +86,9 @@ func newLists(d Deps, c clock.Clock, members *membership.Service) *lists.Service
 }
 
 // New returns the backend's HTTP handler, instrumented with OpenTelemetry.
-// Requests rejected by the hosting check are not traced.
-func New(d Deps) http.Handler {
+// Requests rejected by the hosting check are not traced. It fails only if the
+// backend's metric instruments cannot be created.
+func New(d Deps) (http.Handler, error) {
 	c := d.Clock
 	if c == nil {
 		c = clock.System{}
@@ -91,18 +97,26 @@ func New(d Deps) http.Handler {
 	if limits == (RateLimits{}) {
 		limits = DefaultRateLimits
 	}
+	mp := d.MeterProvider
+	if mp == nil {
+		mp = otel.GetMeterProvider()
+	}
 	members := membership.NewService(d.DB, d.MaxMembersPerList)
 	ls := newLists(d, c, members)
 	users := identity.NewService(d.DB, c, d.TokenVerifier, ratelimit.New(limits.PerUser, c))
+	syncService, err := cestasync.NewService(d.DB, c, ls, members, users, mp)
+	if err != nil {
+		return nil, err
+	}
 	api := &httpapi.Server{
 		DB:               d.DB,
 		Logger:           d.Logger,
 		Identity:         users,
 		Lists:            ls,
 		Sharing:          sharing.NewService(d.PublicHost, d.DB, c, ls, members, users),
-		Sync:             cestasync.NewService(d.DB, c, ls, members, users),
+		Sync:             syncService,
 		PerIP:            ratelimit.New(limits.PerIP, c),
 		TrustedProxyHops: d.TrustedProxyHops,
 	}
-	return hosting.OnlyVia(d.PublicHost, otelhttp.NewHandler(api.Handler(), "http.server"))
+	return hosting.OnlyVia(d.PublicHost, otelhttp.NewHandler(api.Handler(), "http.server")), nil
 }

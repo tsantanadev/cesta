@@ -26,6 +26,7 @@ import (
 	"github.com/getkin/kin-openapi/openapi3filter"
 	"github.com/getkin/kin-openapi/routers"
 	"github.com/getkin/kin-openapi/routers/legacy"
+	"go.opentelemetry.io/otel/metric"
 
 	"github.com/tsantanadev/cesta/backend/internal/app"
 	"github.com/tsantanadev/cesta/backend/internal/httpapi"
@@ -77,6 +78,12 @@ func WithMaxMembersPerList(n int) Option {
 	return func(d *app.Deps) { d.MaxMembersPerList = n }
 }
 
+// WithMeterProvider records the backend's metrics with mp, e.g. one read by an
+// sdkmetric.ManualReader.
+func WithMeterProvider(mp metric.MeterProvider) Option {
+	return func(d *app.Deps) { d.MeterProvider = mp }
+}
+
 // NewServer starts the backend against a fresh migrated database. It is torn down when t ends.
 //
 // The server trusts one proxy hop, so Client.FromIP can pose as different
@@ -102,7 +109,11 @@ func NewServer(t testing.TB, opts ...Option) *Server {
 		opt(&deps)
 	}
 	s.deps = deps
-	hs := httptest.NewServer(app.New(deps))
+	handler, err := app.New(deps)
+	if err != nil {
+		t.Fatalf("testkit: start backend: %v", err)
+	}
+	hs := httptest.NewServer(handler)
 	t.Cleanup(hs.Close)
 	s.URL = hs.URL
 	return s
