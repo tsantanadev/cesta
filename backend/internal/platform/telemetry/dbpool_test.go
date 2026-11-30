@@ -16,7 +16,7 @@ import (
 )
 
 // poolNameKey is the semconv attribute naming the pool a connection metric describes.
-const poolNameKey = attribute.Key("db.client.connections.pool.name")
+const poolNameKey = attribute.Key("db.client.connection.pool.name")
 
 // observedPool returns a live pool of at most 4 connections whose metrics are read by the returned reader.
 func observedPool(t *testing.T) (*pgxpool.Pool, *sdkmetric.ManualReader) {
@@ -66,12 +66,12 @@ func sum[N int64 | float64](t *testing.T, metrics map[string]metricdata.Aggregat
 	return s
 }
 
-// intPoints returns the int64 data points of a non-monotonic sum, keyed by their "state" attribute.
+// intPoints returns the int64 data points of a non-monotonic sum, keyed by their "db.client.connection.state" attribute.
 func intPoints(t *testing.T, metrics map[string]metricdata.Aggregation, name string) map[string]int64 {
 	t.Helper()
 	out := map[string]int64{}
 	for _, dp := range sum[int64](t, metrics, name, false).DataPoints {
-		state, _ := dp.Attributes.Value(attribute.Key("state"))
+		state, _ := dp.Attributes.Value(attribute.Key("db.client.connection.state"))
 		out[state.AsString()] = dp.Value
 	}
 	return out

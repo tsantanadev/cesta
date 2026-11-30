@@ -10,35 +10,36 @@ import (
 	"go.opentelemetry.io/otel/metric"
 )
 
-// Metric names are fixed by the telemetry spec (#37); dashboards and alerts (#38, #39)
-// query them by name.
+// Metric and attribute names follow the current OTel DB-client semantic conventions
+// (db.client.connection.*, which replaced the deprecated db.client.connections.*).
+// Dashboards and alerts (#38, #39) query them by name.
 const (
-	metricConnUsage    = "db.client.connections.usage"
-	metricConnMax      = "db.client.connections.max"
-	metricConnWaitTime = "db.client.connections.acquire_wait_time"
+	metricConnUsage    = "db.client.connection.count"
+	metricConnMax      = "db.client.connection.max"
+	metricConnWaitTime = "db.client.connection.acquire_wait_time"
 )
 
-// appPoolName is the db.client.connections.pool.name of the backend's one pool.
+// appPoolName is the db.client.connection.pool.name of the backend's one pool.
 const appPoolName = "app"
 
 var (
-	poolName      = attribute.String("db.client.connections.pool.name", appPoolName)
+	poolName      = attribute.String("db.client.connection.pool.name", appPoolName)
 	connPool      = metric.WithAttributes(poolName)
-	connStateUsed = metric.WithAttributes(poolName, attribute.String("state", "used"))
-	connStateIdle = metric.WithAttributes(poolName, attribute.String("state", "idle"))
+	connStateUsed = metric.WithAttributes(poolName, attribute.String("db.client.connection.state", "used"))
+	connStateIdle = metric.WithAttributes(poolName, attribute.String("db.client.connection.state", "idle"))
 )
 
 // ObserveDBPool exports the state of pool, read from pool.Stat() each time mp collects:
 //
-//   - db.client.connections.usage: open connections by state (used | idle)
-//   - db.client.connections.max: the most connections the pool may open
-//   - db.client.connections.acquire_wait_time: total seconds callers waited for a
+//   - db.client.connection.count: open connections by db.client.connection.state (used | idle)
+//   - db.client.connection.max: the most connections the pool may open
+//   - db.client.connection.acquire_wait_time: total seconds callers waited for a
 //     connection because the pool had none free (its rate is the saturation signal)
 //
-// Every data point carries db.client.connections.pool.name="app".
+// Every data point carries db.client.connection.pool.name="app".
 //
-// usage and max follow the OTel DB-client semantic conventions. acquire_wait_time is
-// not a semconv metric: semconv's db.client.connections.wait_time is a histogram of
+// count and max follow the OTel DB-client semantic conventions. acquire_wait_time is
+// not a semconv metric: semconv's db.client.connection.wait_time is a histogram of
 // individual waits, which pgx does not expose, so this is a cumulative (monotonic)
 // counter of pgx's EmptyAcquireWaitTime instead; query its rate, not its value.
 //
