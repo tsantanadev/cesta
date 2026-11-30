@@ -46,6 +46,9 @@ var (
 	ErrNotFound error = listError("list not found")
 	// ErrNotOwner is returned when a Member who is not the Owner tries an Owner-only change.
 	ErrNotOwner error = listError("not the list owner")
+	// ErrNotAMember is returned for an Item change pushed by a former Member
+	// who was removed or left the List.
+	ErrNotAMember error = listError("not a member of the list")
 	// ErrDeleted is returned for a change to a deleted List other than restoring it.
 	ErrDeleted error = listError("list deleted")
 )
@@ -60,6 +63,7 @@ type Summary struct {
 	Name        string
 	Role        membership.Role
 	MemberCount int
+	Members     []membership.Member
 	CreatedAt   time.Time
 }
 
@@ -103,6 +107,12 @@ func NewService(db *pgxpool.Pool, c clock.Clock, members *membership.Service, li
 // MaxPerUser returns the configured maximum number of live Lists a User can own.
 func (s *Service) MaxPerUser() int {
 	return s.maxPerUser
+}
+
+// MaxMembersPerList returns the configured maximum number of Members a List
+// can have, including the Owner.
+func (s *Service) MaxMembersPerList() int {
+	return s.members.MaxPerList()
 }
 
 // Create makes a List with the client-chosen id, owned by owner. Retrying with
@@ -185,7 +195,25 @@ func (s *Service) Mine(ctx context.Context, userID uuid.UUID) ([]Summary, error)
 	if err != nil {
 		return nil, wrap("mine", err)
 	}
-	return out, nil
+	liveIDs := make([]uuid.UUID, 0, len(out))
+	for _, l := range out {
+		liveIDs = append(liveIDs, l.ID)
+	}
+	membersByList, err := s.members.MembersOf(ctx, liveIDs)
+	if err != nil {
+		return nil, err
+	}
+	kept := out[:0]
+	for _, l := range out {
+		ms := membersByList[l.ID]
+		if len(ms) == 0 {
+			continue
+		}
+		l.Members = ms
+		l.MemberCount = len(ms)
+		kept = append(kept, l)
+	}
+	return kept, nil
 }
 
 // Rename sets the name of a List userID owns.
@@ -356,7 +384,12 @@ func (s *Service) lockOwned(ctx context.Context, tx pgx.Tx, userID, listID uuid.
 }
 
 // owned is lockOwned, reading the List's row with query (readList or lockList).
+// Locking the List before reading list_members keeps lock order uniform everywhere.
 func (s *Service) owned(ctx context.Context, tx pgx.Tx, query string, userID, listID uuid.UUID) (listRow, error) {
+	l, err := s.existing(ctx, tx, query, listID)
+	if err != nil {
+		return listRow{}, err
+	}
 	role, err := s.members.RoleIn(ctx, tx, listID, userID)
 	if errors.Is(err, membership.ErrNotAMember) {
 		return listRow{}, ErrNotFound
@@ -364,12 +397,23 @@ func (s *Service) owned(ctx context.Context, tx pgx.Tx, query string, userID, li
 	if err != nil {
 		return listRow{}, err
 	}
+	if role != membership.Owner {
+		return listRow{}, ErrNotOwner
+	}
+	return l, nil
+}
+
+// member reads listID with query (readList or lockList) and verifies userID is
+// an active Member of it.
+func (s *Service) member(ctx context.Context, tx pgx.Tx, query string, userID, listID uuid.UUID) (listRow, error) {
 	l, err := s.existing(ctx, tx, query, listID)
 	if err != nil {
 		return listRow{}, err
 	}
-	if role != membership.Owner {
-		return listRow{}, ErrNotOwner
+	if _, err := s.members.RoleIn(ctx, tx, listID, userID); errors.Is(err, membership.ErrNotAMember) {
+		return listRow{}, ErrNotFound
+	} else if err != nil {
+		return listRow{}, err
 	}
 	return l, nil
 }
@@ -406,11 +450,15 @@ func (s *Service) Get(ctx context.Context, userID, listID uuid.UUID) (Summary, e
 	if err != nil {
 		return Summary{}, err
 	}
-	count, err := s.members.Count(ctx, listID)
+	byList, err := s.members.MembersOf(ctx, []uuid.UUID{listID})
 	if err != nil {
 		return Summary{}, err
 	}
-	l := Summary{ID: listID, Role: role, MemberCount: count}
+	ms := byList[listID]
+	if len(ms) == 0 {
+		return Summary{}, ErrNotFound
+	}
+	l := Summary{ID: listID, Role: role, MemberCount: len(ms), Members: ms}
 	err = s.db.QueryRow(ctx, "SELECT name, created_at FROM lists WHERE id = $1", listID).Scan(&l.Name, &l.CreatedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Summary{}, ErrNotFound
@@ -419,6 +467,50 @@ func (s *Service) Get(ctx context.Context, userID, listID uuid.UUID) (Summary, e
 		return Summary{}, wrap("read", err)
 	}
 	return l, nil
+}
+
+// Members returns the active Members of listID, which userID must be an active
+// Member of and which must not be deleted. It returns ErrNotFound or ErrDeleted.
+func (s *Service) Members(ctx context.Context, userID, listID uuid.UUID) ([]membership.Member, error) {
+	var ms []membership.Member
+	err := pgx.BeginTxFunc(ctx, s.db, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly},
+		func(tx pgx.Tx) error {
+			if _, err := live(s.member(ctx, tx, readList, userID, listID)); err != nil {
+				return err
+			}
+			var err error
+			ms, err = s.members.MembersIn(ctx, tx, listID)
+			return err
+		})
+	if err != nil {
+		return nil, wrap("members", err)
+	}
+	return ms, nil
+}
+
+// RemoveMember removes targetUserID from listID, which ownerID must own and
+// which must not be deleted. It returns ErrNotFound, ErrNotOwner, ErrDeleted,
+// membership.ErrCannotRemoveOwner or membership.ErrMemberNotFound.
+func (s *Service) RemoveMember(ctx context.Context, ownerID, listID, targetUserID uuid.UUID) error {
+	err := pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
+		if _, err := s.LockOwnedLive(ctx, tx, ownerID, listID); err != nil {
+			return err
+		}
+		return s.members.Remove(ctx, tx, listID, targetUserID, s.clock.Now())
+	})
+	return wrap("remove member", err)
+}
+
+// Leave ends userID's Editor membership on listID, which must not be deleted.
+// It returns ErrNotFound, ErrDeleted or membership.ErrOwnerCannotLeave.
+func (s *Service) Leave(ctx context.Context, userID, listID uuid.UUID) error {
+	err := pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
+		if _, err := live(s.member(ctx, tx, lockList, userID, listID)); err != nil {
+			return err
+		}
+		return s.members.Leave(ctx, tx, listID, userID, s.clock.Now())
+	})
+	return wrap("leave", err)
 }
 
 // listError is the type of this package's sentinel errors, so wrap can pass

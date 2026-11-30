@@ -8,6 +8,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/tsantanadev/cesta/backend/internal/lists"
+	"github.com/tsantanadev/cesta/backend/internal/membership"
 )
 
 // ListLists returns the Lists the signed-in User is a Member of.
@@ -20,19 +21,11 @@ func (s *Server) ListLists(ctx context.Context, _ ListListsRequestObject) (ListL
 	if err != nil {
 		return nil, err
 	}
-	ids := make([]uuid.UUID, 0, len(mine))
-	for _, l := range mine {
-		ids = append(ids, l.ID)
-	}
-	counts, err := s.Lists.UncheckedCounts(ctx, ids)
+	sums, err := s.listSummaries(ctx, mine)
 	if err != nil {
 		return nil, err
 	}
-	out := ListLists200JSONResponse{Lists: make([]ListSummary, 0, len(mine))}
-	for _, l := range mine {
-		out.Lists = append(out.Lists, apiListSummary(l, counts[l.ID]))
-	}
-	return out, nil
+	return ListLists200JSONResponse{Lists: sums}, nil
 }
 
 // CreateList creates a List owned by the signed-in User, or returns it on a retry.
@@ -187,22 +180,66 @@ func limitExceeded(limit int) ApiError {
 	}
 }
 
-// listSummary returns l as the API shows it, with its count of Items to buy.
+// listSummary returns l as the API shows it, with its count of Items to buy and Members.
 func (s *Server) listSummary(ctx context.Context, l lists.Summary) (ListSummary, error) {
-	counts, err := s.Lists.UncheckedCounts(ctx, []uuid.UUID{l.ID})
+	sums, err := s.listSummaries(ctx, []lists.Summary{l})
 	if err != nil {
 		return ListSummary{}, err
 	}
-	return apiListSummary(l, counts[l.ID]), nil
+	return sums[0], nil
 }
 
-func apiListSummary(l lists.Summary, unchecked int) ListSummary {
+// listSummaries converts ls to API ListSummary values, fetching unchecked Item
+// counts and Member display names in one batch each.
+func (s *Server) listSummaries(ctx context.Context, ls []lists.Summary) ([]ListSummary, error) {
+	ids := make([]uuid.UUID, 0, len(ls))
+	seenUsers := map[uuid.UUID]bool{}
+	var userIDs []uuid.UUID
+	for _, l := range ls {
+		ids = append(ids, l.ID)
+		for _, m := range l.Members {
+			if !seenUsers[m.UserID] {
+				seenUsers[m.UserID] = true
+				userIDs = append(userIDs, m.UserID)
+			}
+		}
+	}
+	counts, err := s.Lists.UncheckedCounts(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	names, err := s.Identity.DisplayNames(ctx, userIDs)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]ListSummary, 0, len(ls))
+	for _, l := range ls {
+		out = append(out, apiListSummary(l, counts[l.ID], names))
+	}
+	return out, nil
+}
+
+func apiListSummary(l lists.Summary, unchecked int, names map[uuid.UUID]string) ListSummary {
 	return ListSummary{
 		Id:                 l.ID,
 		Name:               l.Name,
 		Role:               Role(l.Role),
 		UncheckedItemCount: unchecked,
 		MemberCount:        l.MemberCount,
+		Members:            apiMembers(l.Members, names),
 		CreatedAt:          l.CreatedAt,
 	}
+}
+
+func apiMembers(ms []membership.Member, names map[uuid.UUID]string) []MemberSummary {
+	out := make([]MemberSummary, 0, len(ms))
+	for _, m := range ms {
+		out = append(out, MemberSummary{
+			Id:          m.UserID,
+			DisplayName: names[m.UserID],
+			Role:        Role(m.Role),
+			JoinedAt:    m.JoinedAt,
+		})
+	}
+	return out
 }

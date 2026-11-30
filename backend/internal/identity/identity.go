@@ -140,10 +140,26 @@ func (s *Service) SetDisplayName(ctx context.Context, userID uuid.UUID, name str
 		userID, name, s.clock.Now()), "set display name")
 }
 
+// DisplayNames returns the display name of each of userIDs that exists.
+func (s *Service) DisplayNames(ctx context.Context, userIDs []uuid.UUID) (map[uuid.UUID]string, error) {
+	return displayNames(ctx, s.db, userIDs)
+}
+
 // DisplayNamesIn returns the display name of each of userIDs that exists,
 // read inside the caller's transaction tx.
 func (s *Service) DisplayNamesIn(ctx context.Context, tx pgx.Tx, userIDs []uuid.UUID) (map[uuid.UUID]string, error) {
-	rows, err := tx.Query(ctx, "SELECT id, display_name FROM users WHERE id = ANY($1)", userIDs)
+	return displayNames(ctx, tx, userIDs)
+}
+
+type rowsQuerier interface {
+	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
+}
+
+func displayNames(ctx context.Context, q rowsQuerier, userIDs []uuid.UUID) (map[uuid.UUID]string, error) {
+	if len(userIDs) == 0 {
+		return map[uuid.UUID]string{}, nil
+	}
+	rows, err := q.Query(ctx, "SELECT id, display_name FROM users WHERE id = ANY($1)", userIDs)
 	if err != nil {
 		return nil, fmt.Errorf("identity: display names: %w", err)
 	}

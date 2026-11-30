@@ -78,6 +78,7 @@ const (
 	ReasonItemNotChecked Reason = "item_not_checked"
 	ReasonListNotFound   Reason = "list_not_found"
 	ReasonListDeleted    Reason = "list_deleted"
+	ReasonNotAMember     Reason = "not_a_member"
 	ReasonLimitExceeded  Reason = "limit_exceeded"
 )
 
@@ -240,6 +241,8 @@ func result(err error) (Result, error) {
 		return applied(), nil
 	case errors.Is(err, lists.ErrNotFound):
 		return rejected(ReasonListNotFound, "no such List"), nil
+	case errors.Is(err, lists.ErrNotAMember):
+		return rejected(ReasonNotAMember, "no longer a Member of this List"), nil
 	case errors.Is(err, lists.ErrDeleted):
 		return rejected(ReasonListDeleted, "the List is deleted"), nil
 	case errors.Is(err, lists.ErrItemNotFound):

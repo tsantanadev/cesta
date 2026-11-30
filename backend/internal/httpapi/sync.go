@@ -89,6 +89,10 @@ func (s *Server) PullChanges(ctx context.Context, req PullChangesRequestObject) 
 		if t.Type == cestasync.TombstoneItem {
 			ts.ListId = &t.ListID
 		}
+		if t.Reason != "" {
+			r := TombstoneReason(t.Reason)
+			ts.Reason = &r
+		}
 		out.Tombstones = append(out.Tombstones, ts)
 	}
 	return out, nil
@@ -141,8 +145,18 @@ func apiMutationResult(r cestasync.Result) MutationResult {
 
 // checkedByRef is the type the generated Item uses for checkedBy.
 type checkedByRef = struct {
-	DisplayName string    `json:"displayName"`
-	Id          uuid.UUID `json:"id"` //nolint:revive // must match the generated field name
+	DisplayName  string    `json:"displayName"`
+	FormerMember *bool     `json:"formerMember,omitempty"`
+	Id           uuid.UUID `json:"id"` //nolint:revive // must match the generated field name
+}
+
+func apiUserRef(u cestasync.UserRef) UserRef {
+	out := UserRef{Id: u.ID, DisplayName: u.DisplayName}
+	if u.FormerMember {
+		t := true
+		out.FormerMember = &t
+	}
+	return out
 }
 
 func apiItem(it cestasync.Item) Item {
@@ -150,7 +164,7 @@ func apiItem(it cestasync.Item) Item {
 		Id:        it.ID,
 		ListId:    it.ListID,
 		Name:      it.Name,
-		AddedBy:   UserRef{Id: it.AddedBy.ID, DisplayName: it.AddedBy.DisplayName},
+		AddedBy:   apiUserRef(it.AddedBy),
 		AddedAt:   it.AddedAt,
 		UpdatedAt: it.UpdatedAt,
 		Quantity:  orNull(it.Quantity),
@@ -163,7 +177,12 @@ func apiItem(it cestasync.Item) Item {
 		out.Unit = nullable.NewNullableWithValue(ItemUnit(*it.Unit))
 	}
 	if it.CheckedBy != nil {
-		out.CheckedBy = nullable.NewNullableWithValue(checkedByRef{Id: it.CheckedBy.ID, DisplayName: it.CheckedBy.DisplayName})
+		ref := checkedByRef{Id: it.CheckedBy.ID, DisplayName: it.CheckedBy.DisplayName}
+		if it.CheckedBy.FormerMember {
+			t := true
+			ref.FormerMember = &t
+		}
+		out.CheckedBy = nullable.NewNullableWithValue(ref)
 	}
 	return out
 }
@@ -177,7 +196,7 @@ func apiHistoryEntry(h cestasync.HistoryEntry) HistoryEntry {
 		Note:      orNull(h.Note),
 		Unit:      nullable.NewNullNullable[HistoryEntryUnit](),
 		ClearedAt: h.ClearedAt,
-		ClearedBy: UserRef{Id: h.ClearedBy.ID, DisplayName: h.ClearedBy.DisplayName},
+		ClearedBy: apiUserRef(h.ClearedBy),
 	}
 	if h.Unit != nil {
 		out.Unit = nullable.NewNullableWithValue(HistoryEntryUnit(*h.Unit))
