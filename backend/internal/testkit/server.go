@@ -5,6 +5,10 @@
 //
 // Every response is checked against api/openapi.yaml, so a handler that drifts
 // from the contract fails the test that exercised it.
+//
+// NewDatabase is the pool-level entry point: it hands a test a pool on its own
+// fresh, migrated database, for code that takes the pool itself rather than going
+// through the HTTP API (such as telemetry.ObserveDBPool).
 package testkit
 
 import (

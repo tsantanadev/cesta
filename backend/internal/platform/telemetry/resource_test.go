@@ -1,7 +1,6 @@
 package telemetry_test
 
 import (
-	"context"
 	"fmt"
 	"os"
 	"os/exec"
@@ -13,9 +12,16 @@ import (
 	"github.com/tsantanadev/cesta/backend/internal/platform/telemetry"
 )
 
+// cleanResourceEnv clears OTEL_RESOURCE_ATTRIBUTES for t, so attributes set in the
+// developer's or CI's environment can't override what NewResource detects.
+func cleanResourceEnv(t *testing.T) {
+	t.Helper()
+	t.Setenv("OTEL_RESOURCE_ATTRIBUTES", "")
+}
+
 func resourceAttrs(t *testing.T) map[string]string {
 	t.Helper()
-	res, err := telemetry.NewResource(context.Background(), "cesta-backend", "abc123")
+	res, err := telemetry.NewResource(t.Context(), "cesta-backend", "abc123")
 	if err != nil {
 		t.Fatalf("NewResource: %v", err)
 	}
@@ -45,7 +51,7 @@ func TestResourceNamesTheServiceAndVersion(t *testing.T) {
 
 func TestResourceLetsTheEnvironmentOverrideTheServiceName(t *testing.T) {
 	t.Setenv("OTEL_SERVICE_NAME", "cesta-backend-canary")
-	t.Setenv("OTEL_RESOURCE_ATTRIBUTES", "")
+	cleanResourceEnv(t)
 
 	attrs := resourceAttrs(t)
 
@@ -55,7 +61,7 @@ func TestResourceLetsTheEnvironmentOverrideTheServiceName(t *testing.T) {
 }
 
 func TestResourceIdentifiesThisProcessWithAStableUUID(t *testing.T) {
-	t.Setenv("OTEL_RESOURCE_ATTRIBUTES", "")
+	cleanResourceEnv(t)
 
 	first, second := resourceAttrs(t)["service.instance.id"], resourceAttrs(t)["service.instance.id"]
 
@@ -96,7 +102,7 @@ func instanceIDOfNewProcess(t *testing.T) string {
 }
 
 func TestResourceGivesEveryProcessADifferentInstanceID(t *testing.T) {
-	t.Setenv("OTEL_RESOURCE_ATTRIBUTES", "")
+	cleanResourceEnv(t)
 
 	a, b := instanceIDOfNewProcess(t), instanceIDOfNewProcess(t)
 
@@ -109,7 +115,7 @@ func TestResourceGivesEveryProcessADifferentInstanceID(t *testing.T) {
 }
 
 func TestResourceNamesTheCloudRunRevisionWhenRunningOnCloudRun(t *testing.T) {
-	t.Setenv("OTEL_RESOURCE_ATTRIBUTES", "")
+	cleanResourceEnv(t)
 	t.Setenv("K_REVISION", "cesta-backend-00042-xyz")
 
 	attrs := resourceAttrs(t)
@@ -120,7 +126,7 @@ func TestResourceNamesTheCloudRunRevisionWhenRunningOnCloudRun(t *testing.T) {
 }
 
 func TestResourceOmitsTheCloudRunRevisionOutsideCloudRun(t *testing.T) {
-	t.Setenv("OTEL_RESOURCE_ATTRIBUTES", "")
+	cleanResourceEnv(t)
 	t.Setenv("K_REVISION", "")
 
 	attrs := resourceAttrs(t)

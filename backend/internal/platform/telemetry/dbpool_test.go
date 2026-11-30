@@ -7,6 +7,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/metric/noop"
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 
@@ -14,13 +15,17 @@ import (
 	"github.com/tsantanadev/cesta/backend/internal/testkit"
 )
 
+// poolNameKey is the semconv attribute naming the pool a connection metric describes.
+const poolNameKey = attribute.Key("db.client.connections.pool.name")
+
 // observedPool returns a live pool of at most 4 connections whose metrics are read by the returned reader.
 func observedPool(t *testing.T) (*pgxpool.Pool, *sdkmetric.ManualReader) {
 	t.Helper()
 	pool := testkit.NewDatabase(t)
 	reader := sdkmetric.NewManualReader()
 	mp := sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader))
-	t.Cleanup(func() { _ = mp.Shutdown(context.Background()) })
+	// t.Context() is already canceled when cleanups run.
+	t.Cleanup(func() { _ = mp.Shutdown(context.WithoutCancel(t.Context())) })
 	if err := telemetry.ObserveDBPool(mp, pool); err != nil {
 		t.Fatalf("ObserveDBPool: %v", err)
 	}
@@ -30,7 +35,7 @@ func observedPool(t *testing.T) (*pgxpool.Pool, *sdkmetric.ManualReader) {
 func collect(t *testing.T, reader *sdkmetric.ManualReader) map[string]metricdata.Aggregation {
 	t.Helper()
 	var rm metricdata.ResourceMetrics
-	if err := reader.Collect(context.Background(), &rm); err != nil {
+	if err := reader.Collect(t.Context(), &rm); err != nil {
 		t.Fatalf("collect: %v", err)
 	}
 	out := map[string]metricdata.Aggregation{}
@@ -42,18 +47,30 @@ func collect(t *testing.T, reader *sdkmetric.ManualReader) map[string]metricdata
 	return out
 }
 
+// sum returns metric name as a sum of N, failing unless it has the wanted monotonicity
+// and every data point names the app pool.
+func sum[N int64 | float64](t *testing.T, metrics map[string]metricdata.Aggregation, name string, monotonic bool) metricdata.Sum[N] {
+	t.Helper()
+	s, ok := metrics[name].(metricdata.Sum[N])
+	if !ok {
+		t.Fatalf("%s: got %T, want %T (have %v)", name, metrics[name], s, keys(metrics))
+	}
+	if s.IsMonotonic != monotonic {
+		t.Errorf("%s: monotonic = %v, want %v", name, s.IsMonotonic, monotonic)
+	}
+	for _, dp := range s.DataPoints {
+		if pn, _ := dp.Attributes.Value(poolNameKey); pn.AsString() != telemetry.AppPoolName {
+			t.Errorf("%s: %s = %q, want %q", name, poolNameKey, pn.AsString(), telemetry.AppPoolName)
+		}
+	}
+	return s
+}
+
 // intPoints returns the int64 data points of a non-monotonic sum, keyed by their "state" attribute.
 func intPoints(t *testing.T, metrics map[string]metricdata.Aggregation, name string) map[string]int64 {
 	t.Helper()
-	sum, ok := metrics[name].(metricdata.Sum[int64])
-	if !ok {
-		t.Fatalf("%s: got %T, want an int64 sum (have %v)", name, metrics[name], keys(metrics))
-	}
-	if sum.IsMonotonic {
-		t.Errorf("%s is monotonic, want an up-down counter", name)
-	}
 	out := map[string]int64{}
-	for _, dp := range sum.DataPoints {
+	for _, dp := range sum[int64](t, metrics, name, false).DataPoints {
 		state, _ := dp.Attributes.Value(attribute.Key("state"))
 		out[state.AsString()] = dp.Value
 	}
@@ -70,7 +87,7 @@ func keys(m map[string]metricdata.Aggregation) []string {
 
 func TestDBPoolMetricsReportUsedIdleAndMaxConnections(t *testing.T) {
 	pool, reader := observedPool(t)
-	ctx := context.Background()
+	ctx := t.Context()
 	held, err := pool.Acquire(ctx)
 	if err != nil {
 		t.Fatalf("acquire: %v", err)
@@ -84,18 +101,18 @@ func TestDBPoolMetricsReportUsedIdleAndMaxConnections(t *testing.T) {
 
 	metrics := collect(t, reader)
 
-	usage := intPoints(t, metrics, "db.client.connections.usage")
+	usage := intPoints(t, metrics, telemetry.MetricConnUsage)
 	if usage["used"] != 1 || usage["idle"] != 1 {
-		t.Errorf("db.client.connections.usage = %v, want used=1 idle=1", usage)
+		t.Errorf("%s = %v, want used=1 idle=1", telemetry.MetricConnUsage, usage)
 	}
-	if maxConns := intPoints(t, metrics, "db.client.connections.max"); maxConns[""] != 4 {
-		t.Errorf("db.client.connections.max = %v, want 4", maxConns)
+	if maxConns := intPoints(t, metrics, telemetry.MetricConnMax); maxConns[""] != 4 {
+		t.Errorf("%s = %v, want 4", telemetry.MetricConnMax, maxConns)
 	}
 }
 
 func TestDBPoolMetricsReportTimeSpentWaitingForAFreeConnection(t *testing.T) {
 	pool, reader := observedPool(t)
-	ctx := context.Background()
+	ctx := t.Context()
 	var all []*pgxpool.Conn
 	for range 4 {
 		c, err := pool.Acquire(ctx)
@@ -122,14 +139,19 @@ func TestDBPoolMetricsReportTimeSpentWaitingForAFreeConnection(t *testing.T) {
 
 	metrics := collect(t, reader)
 
-	sum, ok := metrics["db.client.connections.acquire_wait_time"].(metricdata.Sum[float64])
-	if !ok {
-		t.Fatalf("db.client.connections.acquire_wait_time: got %T, want a float64 sum", metrics["db.client.connections.acquire_wait_time"])
+	wait := sum[float64](t, metrics, telemetry.MetricConnWaitTime, true)
+	if len(wait.DataPoints) != 1 {
+		t.Fatalf("%s = %+v, want one data point", telemetry.MetricConnWaitTime, wait)
 	}
-	if !sum.IsMonotonic || len(sum.DataPoints) != 1 {
-		t.Fatalf("db.client.connections.acquire_wait_time = %+v, want one monotonic data point", sum)
+	if got := wait.DataPoints[0].Value; got < 0.04 {
+		t.Errorf("%s = %vs, want at least the ~0.05s the acquire waited", telemetry.MetricConnWaitTime, got)
 	}
-	if got := sum.DataPoints[0].Value; got < 0.04 {
-		t.Errorf("db.client.connections.acquire_wait_time = %vs, want at least the ~0.05s the acquire waited", got)
+}
+
+func TestDBPoolMetricsAreANoOpWhenExportIsOff(t *testing.T) {
+	// With export off the meter provider is a no-op: registering succeeds and nothing is
+	// ever collected, so the (here nil) pool is never read.
+	if err := telemetry.ObserveDBPool(noop.NewMeterProvider(), nil); err != nil {
+		t.Fatalf("ObserveDBPool with a no-op meter provider: %v", err)
 	}
 }
