@@ -598,6 +598,63 @@ func TestItemsAndHistoryStayWhenTheirAuthorLeavesAndPullMarksFormerMember(t *tes
 	}
 }
 
+func TestAnIncrementalPullMarksItemsAlreadyHeldWhenTheirAuthorLeavesIsRemovedOrRejoins(t *testing.T) {
+	srv := testkit.NewServer(t)
+	ana, bruno, carla := srv.As(testkit.Ana), srv.As(testkit.Bruno), srv.As(carlaIdentity)
+	bruno.Patch(t, "/api/me", `{"displayName": "Bruno"}`).RequireStatus(t, http.StatusOK)
+	carla.Patch(t, "/api/me", `{"displayName": "Carla"}`).RequireStatus(t, http.StatusOK)
+	brunoID, carlaID := userIDOf(t, bruno), userIDOf(t, carla)
+	createList(t, ana, groceriesID, "Groceries")
+	token := makeShareLink(t, ana, groceriesID)
+	join(t, bruno, token).RequireStatus(t, http.StatusOK)
+	join(t, carla, token).RequireStatus(t, http.StatusOK)
+	eggsID := uuid.NewString()
+	pushOK(t, ana, createItem(groceriesID, breadID, `{"name": "Bread"}`))
+	pushOK(t, bruno,
+		createItem(groceriesID, milkID, `{"name": "Milk"}`),
+		createItem(groceriesID, eggsID, `{"name": "Eggs", "checked": true}`),
+		clearItem(eggsID))
+	pushOK(t, carla, updateItem(breadID, `{"checked": true}`))
+	// Ana's device already holds every Item and history entry.
+	before := pullAll(t, ana, "")
+
+	bruno.Post(t, "/api/lists/"+groceriesID+"/leave", "").RequireStatus(t, http.StatusNoContent)
+	ana.Delete(t, "/api/lists/"+groceriesID+"/members/"+carlaID).RequireStatus(t, http.StatusNoContent)
+
+	ended := pullAll(t, ana, before.Cursor)
+	former := func(id string) userRef { return userRef{ID: id, DisplayName: "", FormerMember: true} }
+	if milk := findItem(t, ended, milkID); milk.AddedBy != former(brunoID) {
+		t.Fatalf("milk.AddedBy after Bruno left = %+v, want former member", milk.AddedBy)
+	}
+	if bread := findItem(t, ended, breadID); bread.CheckedBy == nil || *bread.CheckedBy != former(carlaID) {
+		t.Fatalf("bread.CheckedBy after Carla was removed = %+v, want former member", bread.CheckedBy)
+	}
+	if len(ended.History) != 1 || ended.History[0].ClearedBy != former(brunoID) {
+		t.Fatalf("history after Bruno left = %+v, want Eggs cleared by a former member", ended.History)
+	}
+
+	join(t, bruno, token).RequireStatus(t, http.StatusOK)
+	rejoined := pullAll(t, ana, ended.Cursor)
+	if milk := findItem(t, rejoined, milkID); milk.AddedBy != (userRef{ID: brunoID, DisplayName: "Bruno"}) {
+		t.Fatalf("milk.AddedBy after Bruno rejoined = %+v, want active Bruno", milk.AddedBy)
+	}
+	if len(rejoined.History) != 1 || rejoined.History[0].ClearedBy != (userRef{ID: brunoID, DisplayName: "Bruno"}) {
+		t.Fatalf("history after Bruno rejoined = %+v, want Eggs cleared by active Bruno", rejoined.History)
+	}
+	if hasItem(rejoined, breadID) {
+		t.Fatalf("pull after Bruno rejoined = %+v, want Bread (not Bruno's) unchanged", rejoined)
+	}
+}
+
+func hasItem(p pulled, id string) bool {
+	for _, it := range p.Items {
+		if it.ID == id {
+			return true
+		}
+	}
+	return false
+}
+
 func requireMembersEqual(t *testing.T, got, want []memberSummary) {
 	t.Helper()
 	if len(got) != len(want) {

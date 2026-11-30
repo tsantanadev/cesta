@@ -12,7 +12,6 @@ class CesAvatarStack extends StatelessWidget {
     super.key,
     required this.names,
     this.totalCount,
-    this.avatarSize = 32,
     this.onCard = false,
     this.tooltip,
     this.onTap,
@@ -22,7 +21,9 @@ class CesAvatarStack extends StatelessWidget {
 
   /// Total Member count when larger than [names].
   final int? totalCount;
-  final double avatarSize;
+
+  /// Each avatar's diameter, in dp.
+  static const avatarSize = 32.0;
 
   /// Uses the card surface colour for the 2 dp ring when placed on a card
   /// (e.g. a List card) instead of the screen background.

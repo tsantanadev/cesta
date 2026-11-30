@@ -131,6 +131,9 @@ class FakeApiClient implements ApiClient {
   /// When set (401 or 429), loading the User's Lists answers with this status.
   int? listListsStatus;
 
+  /// When true, loading a List's Members answers 429, whatever else works.
+  bool listMembersRateLimited = false;
+
   /// Every List the fake backend knows, deleted or not, in creation order.
   final _lists = <String, _FakeList>{};
   int _nextListId = 1;
@@ -192,16 +195,43 @@ class FakeApiClient implements ApiClient {
   /// The Owner removes [member] from List [listId] behind the app's back.
   void removeMemberNow(String listId, FakeIdentity member) {
     final l = _lists[listId]!;
-    if (l.members.remove(member.uid) != null) {
-      l.endedMembers[member.uid] = (reason: TombstoneReason.removed, seq: ++_changeSeq);
-    }
+    if (l.members.containsKey(member.uid)) _endMembership(l, member.uid, TombstoneReason.removed);
+  }
+
+  /// [member] joins List [listId] as an Editor behind the app's back, as
+  /// through a Share link on their phone.
+  void joinListNow(String listId, FakeIdentity member) {
+    final l = _lists[listId]!;
+    if (l.isMember(member.uid)) return;
+    l.endedMembers.remove(member.uid);
+    l.members[member.uid] = DateTime.now().toUtc();
+    l.memberJoinedSeq[member.uid] = ++_changeSeq;
+    _renumberMentions(l.id, member.uid);
   }
 
   /// [member] leaves List [listId] behind the app's back (e.g. from another phone).
   void leaveListNow(String listId, FakeIdentity member) {
     final l = _lists[listId]!;
-    if (l.members.remove(member.uid) != null) {
-      l.endedMembers[member.uid] = (reason: TombstoneReason.left, seq: ++_changeSeq);
+    if (l.members.containsKey(member.uid)) _endMembership(l, member.uid, TombstoneReason.left);
+  }
+
+  /// Ends [uid]'s membership of [l] for [reason], as the backend does.
+  void _endMembership(_FakeList l, String uid, TombstoneReason reason) {
+    l.members.remove(uid);
+    l.endedMembers[uid] = (reason: reason, seq: ++_changeSeq);
+    _renumberMentions(l.id, uid);
+  }
+
+  /// Gives the Items of List [listId] that [uid] added or checked, and the
+  /// history entries they cleared, a new change number, as the backend does
+  /// when their membership ends or starts again.
+  void _renumberMentions(String listId, String uid) {
+    final seq = ++_changeSeq;
+    for (final i in _items.values) {
+      if (i.listId == listId && !i.deleted && (i.addedByUid == uid || i.checkedByUid == uid)) i.seq = seq;
+    }
+    for (final h in _history) {
+      if (h.listId == listId && h.clearedByUid == uid) h.seq = seq;
     }
   }
 
@@ -787,7 +817,7 @@ class FakeApiClient implements ApiClient {
     _failIfOffline('/api/lists/$listId/members');
     final identity = auth.current;
     if (identity == null) return const ListMembers401(_unauthenticated);
-    if (rateLimited) return ListMembers429(_error(ApiErrorCode.rateLimited));
+    if (rateLimited || listMembersRateLimited) return ListMembers429(_error(ApiErrorCode.rateLimited));
     final l = _visible(listId, identity.uid);
     if (l == null) return ListMembers404(_error(ApiErrorCode.listNotFound));
     if (l.deletedAt != null) return ListMembers409(_error(ApiErrorCode.listDeleted));
@@ -820,8 +850,7 @@ class FakeApiClient implements ApiClient {
     }
     final targetUid = l.members.keys.where((uid) => _userIdOf(uid) == userId).firstOrNull;
     if (targetUid == null) return RemoveMember404(_error(ApiErrorCode.memberNotFound));
-    l.members.remove(targetUid);
-    l.endedMembers[targetUid] = (reason: TombstoneReason.removed, seq: ++_changeSeq);
+    _endMembership(l, targetUid, TombstoneReason.removed);
     return const RemoveMember204();
   }
 
@@ -840,8 +869,7 @@ class FakeApiClient implements ApiClient {
     if (l == null) return LeaveList404(_error(ApiErrorCode.listNotFound));
     if (l.deletedAt != null) return LeaveList409(_error(ApiErrorCode.listDeleted));
     if (l.ownerUid == identity.uid) return LeaveList409(_error(ApiErrorCode.ownerCannotLeave));
-    l.members.remove(identity.uid);
-    l.endedMembers[identity.uid] = (reason: TombstoneReason.left, seq: ++_changeSeq);
+    _endMembership(l, identity.uid, TombstoneReason.left);
     return const LeaveList204();
   }
 
@@ -1044,6 +1072,7 @@ class FakeApiClient implements ApiClient {
       list.endedMembers.remove(identity.uid);
       list.members[identity.uid] = DateTime.now().toUtc();
       list.memberJoinedSeq[identity.uid] = ++_changeSeq;
+      _renumberMentions(list.id, identity.uid);
     }
     return JoinShareLink200(_summary(list, identity.uid));
   }
@@ -1147,8 +1176,9 @@ class _FakeHistoryEntry {
   final DateTime clearedAt;
   final String clearedByUid;
 
-  /// The server's change sequence when it was recorded: the pull cursor.
-  final int seq;
+  /// The server's change sequence when it was recorded, or when who cleared
+  /// it left or rejoined the List: the pull cursor.
+  int seq;
 }
 
 /// The OS's connectivity report, following [FakeApiClient.offline].

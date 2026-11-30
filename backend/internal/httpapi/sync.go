@@ -153,8 +153,7 @@ type checkedByRef = struct {
 func apiUserRef(u cestasync.UserRef) UserRef {
 	out := UserRef{Id: u.ID, DisplayName: u.DisplayName}
 	if u.FormerMember {
-		t := true
-		out.FormerMember = &t
+		out.FormerMember = new(true)
 	}
 	return out
 }
@@ -177,12 +176,7 @@ func apiItem(it cestasync.Item) Item {
 		out.Unit = nullable.NewNullableWithValue(ItemUnit(*it.Unit))
 	}
 	if it.CheckedBy != nil {
-		ref := checkedByRef{Id: it.CheckedBy.ID, DisplayName: it.CheckedBy.DisplayName}
-		if it.CheckedBy.FormerMember {
-			t := true
-			ref.FormerMember = &t
-		}
-		out.CheckedBy = nullable.NewNullableWithValue(ref)
+		out.CheckedBy = nullable.NewNullableWithValue(checkedByRef(apiUserRef(*it.CheckedBy)))
 	}
 	return out
 }

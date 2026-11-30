@@ -110,6 +110,31 @@ void main() {
     expect(find.textContaining('You were removed'), findsNothing);
   });
 
+  testWidgets('leaving on another phone with changes waiting here drops the List silently, without a removed toast', (
+    tester,
+  ) async {
+    final h = Harness(tester);
+    final ana = h.existingUser(email: 'ana@example.com', password: 'x', displayName: 'Ana Souza');
+    final bruno = h.signedIn(email: 'bruno@example.com', displayName: 'Bruno Lima');
+    final feira = h.api.addList(ana, name: 'Weekend feira', sharedWith: [bruno]);
+    h.api.addItem(feira, name: 'Coffee', addedBy: ana);
+    await h.pumpApp();
+    await h.openList('Weekend feira');
+
+    h.goOffline();
+    await h.tapTag('Coffee');
+    expect(find.text('Offline · 1 change waiting to sync'), findsOneWidget);
+
+    h.api.leaveListNow(feira, bruno);
+    await h.goOnline();
+
+    expect(find.text('Your Lists'), findsOneWidget);
+    expect(find.text('Weekend feira'), findsNothing);
+    expect(find.textContaining('You were removed'), findsNothing);
+    expect(find.textContaining('Couldn’t save'), findsNothing);
+    expect(h.api.itemsToBuy(feira), ['Coffee']);
+  });
+
   testWidgets('a deleted tombstone on pull drops the List and returns to Your Lists without a removed toast', (
     tester,
   ) async {
@@ -219,9 +244,7 @@ void main() {
     expect(find.text('Marcado por ex-membro'), findsOneWidget);
   });
 
-  testWidgets('previously synced Items switch to former member once local KnownListMembers drops that Member', (
-    tester,
-  ) async {
+  testWidgets('Items already on this phone switch to former member when their author leaves', (tester) async {
     final h = Harness(tester);
     final ana = h.signedIn();
     final rui = h.existingUser(email: 'rui@example.com', password: 'x', displayName: 'Rui');
@@ -237,7 +260,7 @@ void main() {
     expect(find.text('Checked by Rui'), findsOneWidget);
     await h.tap(find.byTooltip('Close'));
 
-    // Rui leaves without touching Coffee; pulling down refreshes KnownListMembers.
+    // Rui leaves without touching Coffee; the server sends Coffee again on the next pull.
     h.api.leaveListNow(feira, rui);
     await tester.fling(find.text('Weekend feira'), const Offset(0, 400), 1000);
     await tester.pumpAndSettle();
@@ -249,16 +272,39 @@ void main() {
     expect(find.text('Checked by former member'), findsOneWidget);
     await h.tap(find.byTooltip('Close'));
 
-    // Also survives an offline restart using cached KnownListMembers.
+    // Also survives an offline restart.
     h.goOffline();
     await h.pumpApp();
     await h.openList('Weekend feira');
     expect(h.basketRows(), [('Coffee', 'Former member')]);
   });
 
-  testWidgets('restarting reloads KnownListMembers from ListSummary.members and updates former member labels', (
+  testWidgets('an Editor who joined since the Members were cached shows by name, not as a former member', (
     tester,
   ) async {
+    final h = Harness(tester);
+    final ana = h.signedIn();
+    final rui = h.existingUser(email: 'rui@example.com', password: 'x', displayName: 'Rui');
+    final carla = h.existingUser(email: 'carla@example.com', password: 'x', displayName: 'Carla');
+    final feira = h.api.addList(ana, name: 'Weekend feira', sharedWith: [rui]);
+    h.api.addItem(feira, name: 'Coffee', addedBy: ana);
+    await h.pumpApp();
+    await h.openList('Weekend feira');
+
+    // While Ana is offline, Carla joins on her phone and checks Coffee; the
+    // sync on reconnecting brings it, without reloading the Members.
+    h.goOffline();
+    h.api.joinListNow(feira, carla);
+    h.api.checkItemNow('Coffee', by: carla);
+    await h.goOnline();
+
+    expect(h.basketRows(), [('Coffee', 'Carla')]);
+    await tester.longPress(find.widgetWithText(CesCheckedItem, 'Coffee'));
+    await tester.pumpAndSettle();
+    expect(find.text('Checked by Carla'), findsOneWidget);
+  });
+
+  testWidgets('Items already on this phone show former member after a restart once their author left', (tester) async {
     final h = Harness(tester);
     final ana = h.signedIn();
     final rui = h.existingUser(email: 'rui@example.com', password: 'x', displayName: 'Rui');
@@ -268,7 +314,7 @@ void main() {
     await h.openList('Weekend feira');
     expect(h.basketRows(), [('Coffee', 'Rui')]);
 
-    // Rui leaves without touching Coffee; restarting fetches ListSummary.members.
+    // Rui leaves without touching Coffee; the sync on restarting sends Coffee again.
     h.api.leaveListNow(feira, rui);
     await h.pumpApp();
     await h.openList('Weekend feira');

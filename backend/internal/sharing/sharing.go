@@ -205,8 +205,11 @@ func (s *Service) Join(ctx context.Context, userID uuid.UUID, token string) (uui
 		case p.Stopped != nil:
 			return p.Stopped
 		}
-		_, err = s.members.Join(ctx, tx, listID, userID, s.clock.Now())
-		return err
+		// A former Member rejoining shows by name again on what they added,
+		// checked or cleared.
+		return s.lists.ChangeMembershipIn(ctx, tx, listID, userID, func() (bool, error) {
+			return s.members.Join(ctx, tx, listID, userID, s.clock.Now())
+		})
 	})
 	if err != nil {
 		return uuid.Nil, wrap("join", err)

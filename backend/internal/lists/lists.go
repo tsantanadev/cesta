@@ -4,8 +4,10 @@
 // and from devices (ADR-0001) and calls this package to apply and read them.
 //
 // Every change a sync pull must see is numbered by package changeseq: an
-// Item's every change, and a List's deletion and restore, so pulls tell
-// Members the List went away or came back.
+// Item's every change, a List's deletion and restore, so pulls tell
+// Members the List went away or came back, and a User's membership of a List
+// ending or starting again, so pulls show them as a former Member, or by name
+// again, on the Items and history entries they are named on.
 //
 // Who may see or change a List is decided by package membership; this package
 // asks it and never reads list_members itself. Users are known only by ID.
@@ -201,10 +203,12 @@ func (s *Service) Mine(ctx context.Context, userID uuid.UUID) ([]Summary, error)
 	if err != nil {
 		return nil, err
 	}
+	// The Members are read after the memberships, so userID may have been
+	// removed from, or left, a List in between: it is no longer theirs.
 	kept := out[:0]
 	for _, l := range out {
 		ms := membersByList[l.ID]
-		if len(ms) == 0 {
+		if _, ok := roleOfMember(ms, userID); !ok {
 			continue
 		}
 		l.Members = ms
@@ -383,14 +387,7 @@ func (s *Service) lockOwned(ctx context.Context, tx pgx.Tx, userID, listID uuid.
 // owned is lockOwned, reading the List's row with query (readList or lockList).
 // Locking the List before reading list_members keeps lock order uniform everywhere.
 func (s *Service) owned(ctx context.Context, tx pgx.Tx, query string, userID, listID uuid.UUID) (listRow, error) {
-	l, err := s.existing(ctx, tx, query, listID)
-	if err != nil {
-		return listRow{}, err
-	}
-	role, err := s.members.RoleIn(ctx, tx, listID, userID)
-	if errors.Is(err, membership.ErrNotAMember) {
-		return listRow{}, ErrNotFound
-	}
+	l, role, err := s.withRole(ctx, tx, query, userID, listID)
 	if err != nil {
 		return listRow{}, err
 	}
@@ -403,16 +400,27 @@ func (s *Service) owned(ctx context.Context, tx pgx.Tx, query string, userID, li
 // member reads listID with query (readList or lockList) and verifies userID is
 // an active Member of it.
 func (s *Service) member(ctx context.Context, tx pgx.Tx, query string, userID, listID uuid.UUID) (listRow, error) {
+	l, _, err := s.withRole(ctx, tx, query, userID, listID)
+	return l, err
+}
+
+// withRole reads listID with query (readList or lockList) and userID's active
+// Role on it, or ErrNotFound if they have none.
+func (s *Service) withRole(
+	ctx context.Context, tx pgx.Tx, query string, userID, listID uuid.UUID,
+) (listRow, membership.Role, error) {
 	l, err := s.existing(ctx, tx, query, listID)
 	if err != nil {
-		return listRow{}, err
+		return listRow{}, "", err
 	}
-	if _, err := s.members.RoleIn(ctx, tx, listID, userID); errors.Is(err, membership.ErrNotAMember) {
-		return listRow{}, ErrNotFound
-	} else if err != nil {
-		return listRow{}, err
+	role, err := s.members.RoleIn(ctx, tx, listID, userID)
+	if errors.Is(err, membership.ErrNotAMember) {
+		return listRow{}, "", ErrNotFound
 	}
-	return l, nil
+	if err != nil {
+		return listRow{}, "", err
+	}
+	return l, role, nil
 }
 
 // existing reads listID with query (readList or lockList), whoever asks. It
@@ -499,9 +507,54 @@ func (s *Service) RemoveMember(ctx context.Context, ownerID, listID, targetUserI
 		if _, err := s.LockOwnedLive(ctx, tx, ownerID, listID); err != nil {
 			return err
 		}
-		return s.members.Remove(ctx, tx, listID, targetUserID, s.clock.Now())
+		return s.ChangeMembershipIn(ctx, tx, listID, targetUserID, func() (bool, error) {
+			return true, s.members.Remove(ctx, tx, listID, targetUserID, s.clock.Now())
+		})
 	})
 	return wrap("remove member", err)
+}
+
+// ChangeMembershipIn runs change, which starts or ends userID's membership of
+// listID inside the caller's transaction tx and says whether it did. If it
+// did, every Item of the List that userID added or checked, and every history
+// entry they cleared, gets a new change number, so devices that already hold
+// them pull them again, with userID shown as a former Member or by name. The
+// caller holds a lock on the List.
+//
+// Those rows are locked before change runs, since change takes the change
+// number lock (package changeseq), which comes after every row lock.
+func (s *Service) ChangeMembershipIn(
+	ctx context.Context, tx pgx.Tx, listID, userID uuid.UUID, change func() (bool, error),
+) error {
+	if _, err := tx.Exec(ctx, `
+		SELECT 1 FROM items
+		WHERE list_id = $1 AND deleted_at IS NULL AND (added_by = $2 OR checked_by = $2)
+		FOR UPDATE`, listID, userID); err != nil {
+		return wrap("lock mentions", err)
+	}
+	if _, err := tx.Exec(ctx, "SELECT 1 FROM item_history WHERE list_id = $1 AND cleared_by = $2 FOR UPDATE",
+		listID, userID); err != nil {
+		return wrap("lock mentions", err)
+	}
+	changed, err := change()
+	if err != nil || !changed {
+		return err
+	}
+	seq, err := changeseq.Next(ctx, tx)
+	if err != nil {
+		return wrap("renumber mentions", err)
+	}
+	if _, err := tx.Exec(ctx, `
+		UPDATE items SET seq = $3
+		WHERE list_id = $1 AND deleted_at IS NULL AND (added_by = $2 OR checked_by = $2)`,
+		listID, userID, seq); err != nil {
+		return wrap("renumber mentions", err)
+	}
+	if _, err := tx.Exec(ctx, "UPDATE item_history SET seq = $3 WHERE list_id = $1 AND cleared_by = $2",
+		listID, userID, seq); err != nil {
+		return wrap("renumber mentions", err)
+	}
+	return nil
 }
 
 // Leave ends userID's Editor membership on listID, which must not be deleted.
@@ -511,7 +564,9 @@ func (s *Service) Leave(ctx context.Context, userID, listID uuid.UUID) error {
 		if _, err := live(s.member(ctx, tx, lockList, userID, listID)); err != nil {
 			return err
 		}
-		return s.members.Leave(ctx, tx, listID, userID, s.clock.Now())
+		return s.ChangeMembershipIn(ctx, tx, listID, userID, func() (bool, error) {
+			return true, s.members.Leave(ctx, tx, listID, userID, s.clock.Now())
+		})
 	})
 	return wrap("leave", err)
 }

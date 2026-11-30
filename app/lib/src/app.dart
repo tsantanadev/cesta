@@ -58,6 +58,7 @@ class _CestaAppState extends State<CestaApp> {
   late final ChangeOutbox _outbox;
   late final ItemsStore _items;
   late final SyncEngine _sync;
+  late final Members _members;
   late final GoRouter _router;
   late final StreamSubscription<RejectedChange> _rejections;
   late final StreamSubscription<ListsChanged> _listsChanged;
@@ -71,6 +72,7 @@ class _CestaAppState extends State<CestaApp> {
     _outbox = ChangeOutbox(widget.database);
     _items = ItemsStore(widget.database, _outbox);
     _sync = SyncEngine(api: widget.api, db: widget.database, items: _items, outbox: _outbox, network: widget.network);
+    _members = Members(api: widget.api, db: widget.database, outbox: _outbox, lists: _lists);
     _session
       ..beforeSignOut = _beforeSignOut
       ..addListener(_followSession);
@@ -88,7 +90,7 @@ class _CestaAppState extends State<CestaApp> {
       database: widget.database,
       pending: pending,
       sharing: Sharing(api: widget.api, db: widget.database),
-      members: Members(api: widget.api, db: widget.database, lists: _lists),
+      members: _members,
       initialLocation: widget.initialLocation,
     );
   }
@@ -117,10 +119,10 @@ class _CestaAppState extends State<CestaApp> {
   /// Updates the Lists screen, leaves any open screen of a gone List, and
   /// announces removals (Figma "19 Removed from list").
   void _onListsChanged(ListsChanged change) {
-    _lists.changed(gone: change.gone, toBuy: change.toBuy);
+    _lists.changed(gone: change.goneIds, toBuy: change.toBuy);
     if (change.gone.isEmpty) return;
-    _leaveGoneList(change.gone);
-    for (final g in change.goneDetails) {
+    _leaveGoneList(change.goneIds);
+    for (final g in change.gone) {
       if (g.reason == TombstoneReason.removed) _toastRemoved(g.name);
     }
   }
@@ -200,6 +202,7 @@ class _CestaAppState extends State<CestaApp> {
     _session.removeListener(_followSession);
     unawaited(_sync.dispose());
     _outbox.dispose();
+    _members.dispose();
     _router.dispose();
     _lists.dispose();
     _session.dispose();

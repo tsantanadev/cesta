@@ -4,9 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../l10n/app_localizations.dart';
-import '../api/generated/cesta_api.dart' show MemberSummary;
 import '../lists/lists_controller.dart';
-import '../members/members.dart';
 import '../session/session_controller.dart';
 import '../ui/components.dart';
 import 'item_form.dart';
@@ -30,14 +28,12 @@ class AddItemsScreen extends StatefulWidget {
     required this.session,
     required this.lists,
     required this.items,
-    required this.members,
   });
 
   final String listId;
   final SessionController session;
   final ListsController lists;
   final ItemsStore items;
-  final Members members;
 
   @override
   State<AddItemsScreen> createState() => _AddItemsScreenState();
@@ -47,34 +43,27 @@ class _AddItemsScreenState extends State<AddItemsScreen> {
   final _search = TextEditingController();
   List<ShownItem> _onList = const [];
   List<HistoryEntry> _history = const [];
-  Set<String> _memberIds = const {};
   StreamSubscription<List<ShownItem>>? _itemsSub;
   StreamSubscription<List<HistoryEntry>>? _historySub;
-  StreamSubscription<List<MemberSummary>>? _membersSub;
 
   @override
   void initState() {
     super.initState();
     _itemsSub = widget.items.watchList(widget.listId).listen((items) => setState(() => _onList = items));
     _historySub = widget.items.watchHistory(widget.listId).listen((h) => setState(() => _history = h));
-    _membersSub = widget.members
-        .watch(widget.listId)
-        .listen((ms) => setState(() => _memberIds = {for (final m in ms) m.id}));
   }
 
   @override
   void dispose() {
     unawaited(_itemsSub?.cancel());
     unawaited(_historySub?.cancel());
-    unawaited(_membersSub?.cancel());
     _search.dispose();
     super.dispose();
   }
 
   /// Opens [item], already on the List, instead of adding it again.
-  void _openItem(ShownItem item) => widget.session.asMe(
-    (me) => showOpenedItem(context, items: widget.items, item: item, me: me, activeMemberIds: _memberIds),
-  );
+  void _openItem(ShownItem item) =>
+      widget.session.asMe((me) => showOpenedItem(context, items: widget.items, item: item, me: me));
 
   String get _listName => widget.lists.lists.where((l) => l.id == widget.listId).firstOrNull?.name ?? '';
 

@@ -252,6 +252,43 @@ void main() {
     });
   });
 
+  group('06d Share list, list full, Members not loaded', () {
+    testWidgets('still shows the full state when the Members fail to load, from the last known limit', (tester) async {
+      final h = Harness(tester);
+      h.api.maxMembersPerList = 3;
+      final ana = h.signedIn();
+      final bia = h.existingUser(email: 'bia@example.com', password: 'x', displayName: 'Bia Lima');
+      final rui = h.existingUser(email: 'rui@example.com', password: 'x', displayName: 'Rui');
+      final listId = h.api.addList(ana, name: 'Weekend feira', sharedWith: [bia, rui]);
+      h.api.makeShareLink(listId);
+      await h.pumpApp();
+      await h.openList('Weekend feira');
+      await h.openShareList();
+      expect(find.text('This list is full'), findsOneWidget);
+      await h.tap(find.byTooltip('Close'));
+
+      h.api.listMembersRateLimited = true;
+      await h.openShareList();
+
+      expect(find.text('This list is full'), findsOneWidget);
+      expect(find.text('3 of 3 members'), findsOneWidget);
+    });
+
+    testWidgets('shows the full state at the default limit before the server has said its limit', (tester) async {
+      final h = Harness(tester);
+      final ana = h.signedIn();
+      final listId = h.api.addList(ana, name: 'Weekend feira', otherMembers: 19);
+      h.api.makeShareLink(listId);
+      h.api.listMembersRateLimited = true;
+      await h.pumpApp();
+      await h.openList('Weekend feira');
+      await h.openShareList();
+
+      expect(find.text('This list is full'), findsOneWidget);
+      expect(find.text('20 of 20 members'), findsOneWidget);
+    });
+  });
+
   group('localization and accessibility', () {
     testWidgets('all Owner member management flows render in Brazilian Portuguese (pt-BR)', (tester) async {
       final h = Harness(tester);

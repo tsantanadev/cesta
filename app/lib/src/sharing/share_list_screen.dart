@@ -44,7 +44,6 @@ class _ShareListScreenState extends State<ShareListScreen> {
   LinkState? _link;
   SharingFailure? _failure;
   List<MemberSummary> _members = const [];
-  int? _maxMembers;
   StreamSubscription<List<MemberSummary>>? _membersSub;
 
   /// Whether a change to the link is on its way.
@@ -84,7 +83,6 @@ class _ShareListScreenState extends State<ShareListScreen> {
       }
       if (membersResult case MembersDone(:final value)) {
         _members = value.members;
-        _maxMembers = value.maxMembers;
       }
     });
   }
@@ -134,15 +132,15 @@ class _ShareListScreenState extends State<ShareListScreen> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     return ListenableBuilder(
-      listenable: Listenable.merge([widget.lists, widget.session]),
+      listenable: Listenable.merge([widget.lists, widget.session, widget.members.maxMembers]),
       builder: (context, _) {
         final list = _list;
         final link = _link;
         final members = shownMembers(_members, list);
         final myId = widget.session.user?.id;
         final memberCount = members.isNotEmpty ? members.length : list?.memberCount;
-        final maxMembers = _maxMembers;
-        final isFull = maxMembers != null && memberCount != null && memberCount >= maxMembers;
+        final maxMembers = widget.members.maxMembers.value;
+        final isFull = memberCount != null && memberCount >= maxMembers;
         return CesCloseScaffold(
           title: l10n.shareTitle,
           onClose: () => context.pop(),

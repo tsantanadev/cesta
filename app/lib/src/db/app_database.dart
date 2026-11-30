@@ -321,15 +321,14 @@ class AppDatabase extends _$AppDatabase {
     await delete(syncCursor).go();
   });
 
-  /// Forgets everything stored locally for List [listId]: the List, its Items,
-  /// Item history, cached Members, pending outbox changes and Share link.
+  /// Forgets what is stored locally for List [listId]: the List, its Items,
+  /// Item history, cached Members and Share link. Its pending changes are
+  /// the outbox's to drop (`ChangeOutbox.dropList`).
   Future<void> forgetListData(String listId) => transaction(() async {
     await (delete(syncedItems)..where((t) => t.listId.equals(listId))).go();
     await (delete(syncedHistory)..where((t) => t.listId.equals(listId))).go();
-    await (delete(outbox)..where((t) => t.listId.equals(listId))).go();
-    await (delete(knownListMembers)..where((t) => t.listId.equals(listId))).go();
     await (delete(madeShareLinks)..where((t) => t.listId.equals(listId))).go();
-    await (delete(knownLists)..where((t) => t.id.equals(listId))).go();
+    await forgetKnownList(listId);
   });
 
   /// Replaces the cached Lists and their Members with [lists] (the server's full answer).
@@ -348,18 +347,12 @@ class AppDatabase extends _$AppDatabase {
   /// Adds or updates one cached List and its Members.
   Future<void> saveKnownList(ListSummary list) => transaction(() async {
     await into(knownLists).insertOnConflictUpdate(_listRow(list));
-    await (delete(knownListMembers)..where((t) => t.listId.equals(list.id))).go();
-    if (list.members.isNotEmpty) {
-      await batch((b) => b.insertAll(knownListMembers, [for (final m in list.members) _memberRow(list.id, m)]));
-    }
+    await _replaceKnownListMembers(list.id, list.members);
   });
 
   /// Replaces the cached Members of List [listId] and updates its Member count.
   Future<void> saveKnownListMembers(String listId, List<MemberSummary> members) => transaction(() async {
-    await (delete(knownListMembers)..where((t) => t.listId.equals(listId))).go();
-    if (members.isNotEmpty) {
-      await batch((b) => b.insertAll(knownListMembers, [for (final m in members) _memberRow(listId, m)]));
-    }
+    await _replaceKnownListMembers(listId, members);
     await (update(
       knownLists,
     )..where((t) => t.id.equals(listId))).write(KnownListsCompanion(memberCount: Value(members.length)));
@@ -398,9 +391,17 @@ class AppDatabase extends _$AppDatabase {
   });
 
   Future<void> forgetKnownList(String id) => transaction(() async {
-    await (delete(knownListMembers)..where((t) => t.listId.equals(id))).go();
+    await _replaceKnownListMembers(id, const []);
     await (delete(knownLists)..where((t) => t.id.equals(id))).go();
   });
+
+  /// Replaces the cached Members of List [listId] with [members] (none forgets them).
+  Future<void> _replaceKnownListMembers(String listId, List<MemberSummary> members) async {
+    await (delete(knownListMembers)..where((t) => t.listId.equals(listId))).go();
+    if (members.isNotEmpty) {
+      await batch((b) => b.insertAll(knownListMembers, [for (final m in members) _memberRow(listId, m)]));
+    }
+  }
 
   /// One cached List by ID (with its cached Members), or null when not cached.
   Future<ListSummary?> readKnownList(String id) async {

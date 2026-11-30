@@ -48,13 +48,14 @@ final class GoneList {
 /// What changed about the User's Lists on this device, already saved: by a
 /// pull, a change made here, or a change rolled back.
 final class ListsChanged {
-  const ListsChanged({this.gone = const {}, this.goneDetails = const [], this.toBuy = const {}});
+  const ListsChanged({this.gone = const [], this.toBuy = const {}});
 
-  /// Lists the User can no longer see (deleted, removed, or left).
-  final Set<String> gone;
+  /// Lists the User can no longer see (deleted, removed, or left), each with
+  /// why and its cached name.
+  final List<GoneList> gone;
 
-  /// Why each newly forgotten List disappeared, with its cached name.
-  final List<GoneList> goneDetails;
+  /// The IDs of the [gone] Lists.
+  Set<String> get goneIds => {for (final g in gone) g.id};
 
   /// The new count of Items to buy of each List whose Items changed, by List
   /// ID: what the device shows, changes waiting to sync included.
@@ -217,8 +218,8 @@ class SyncEngine {
   Future<bool> _attempt() async {
     final generation = _generation;
     try {
-      final removedInPush = await _push(generation);
-      await _pull(generation, alreadyRemoved: removedInPush);
+      await _push(generation);
+      await _pull(generation);
       if (generation != _generation) return true; // stopped meanwhile: nothing to retry
       _offline.value = false;
       return true;
@@ -240,28 +241,27 @@ class SyncEngine {
     _retry = Timer(delay > maxRetry ? maxRetry : delay, () => unawaited(sync()));
   }
 
-  /// Pushes the outbox, oldest change first; returns List IDs already forgotten
-  /// because the server rejected changes with `not_a_member`.
+  /// Pushes the outbox, oldest change first.
   ///
   /// A push the server can't take right now (no connection, 5xx, 429, 401)
   /// throws, to be retried later. One it refuses for good (another 4xx, or
   /// an answer without a result for a change) must not block the outbox:
   /// the changes are then pushed one at a time, and each one still refused
-  /// is rolled back and reported.
-  Future<Set<String>> _push(int generation) async {
+  /// is rolled back and reported. A change refused because the User is no
+  /// longer a Member drops every change to that List, unreported: the pull
+  /// that follows brings the List's tombstone, which says why it went.
+  Future<void> _push(int generation) async {
     bool stopped() => generation != _generation;
-    final removedLists = <String>{};
     var size = pushBatch;
     while (!stopped()) {
       final batch = await _outbox.unpushed(size);
-      if (batch.isEmpty) return removedLists;
+      if (batch.isEmpty) return;
       try {
-        size = await _settle(batch, await _send(batch), generation, removedLists) ?? size;
+        size = await _settle(batch, await _send(batch), generation) ?? size;
       } finally {
         _outbox.settle(batch);
       }
     }
-    return removedLists;
   }
 
   /// Marks applied or rolls back each change of [batch] by the server's
@@ -271,7 +271,6 @@ class SyncEngine {
     List<OutboxData> batch,
     ({Map<String, MutationResult> results, ApiErrorCode? refusal}) answer,
     int generation,
-    Set<String> removedLists,
   ) async {
     // Changes a refused change took with it (a refused create's later
     // changes, a refused check's clear, or every change on a removed List):
@@ -290,31 +289,12 @@ class SyncEngine {
         for (final m in batch) {
           if (m.listId == row.listId) dropped.add(m.seq);
         }
-        if (removedLists.add(row.listId)) {
-          await _handleNotAMember(row.listId, generation);
-        }
+        await _outbox.dropList(row.listId);
       } else {
         dropped.addAll(await _rollBack(row, r.reason?.code, r.reason?.limit, generation));
       }
     }
     return null;
-  }
-
-  /// Forgets all local data for List [listId] after the server rejected a push
-  /// with `not_a_member`, and emits a single removal event.
-  Future<void> _handleNotAMember(String listId, int generation) async {
-    final cached = await _db.readKnownList(listId);
-    if (generation != _generation) return;
-    await _db.forgetListData(listId);
-    if (generation != _generation) return;
-    if (!_listsChanged.isClosed) {
-      _listsChanged.add(
-        ListsChanged(
-          gone: {listId},
-          goneDetails: [GoneList(id: listId, name: cached?.name, reason: TombstoneReason.removed)],
-        ),
-      );
-    }
   }
 
   /// Sends [batch]; the results by mutation ID, or none and why when the
@@ -361,7 +341,7 @@ class SyncEngine {
     return dropped;
   }
 
-  Future<void> _pull(int generation, {Set<String> alreadyRemoved = const {}}) async {
+  Future<void> _pull(int generation) async {
     bool stopped() => generation != _generation;
     var cursor = (await (_db.select(_db.syncCursor)..where((t) => t.id.equals(1))).getSingleOrNull())?.cursor;
     while (!stopped()) {
@@ -370,8 +350,7 @@ class SyncEngine {
         PullChanges200(:final value) => value,
         _ => throw _Refused(result),
       };
-      final gone = <String>{};
-      final goneDetails = <GoneList>[];
+      final gone = <GoneList>[];
       final touched = <String>{};
       await _db.transaction(() async {
         // Checked inside the transaction: data cleared at sign-out waits for it.
@@ -390,12 +369,9 @@ class SyncEngine {
               if (t.listId case final listId?) touched.add(listId);
             case TombstoneType.list:
               final cached = await _db.readKnownList(t.id);
+              await _outbox.dropList(t.id);
               await _db.forgetListData(t.id);
-              gone.add(t.id);
-              final reason = t.reason ?? TombstoneReason.deleted;
-              if (!alreadyRemoved.contains(t.id) && (cached != null || reason == TombstoneReason.removed)) {
-                goneDetails.add(GoneList(id: t.id, name: cached?.name, reason: reason));
-              }
+              gone.add(GoneList(id: t.id, name: cached?.name, reason: t.reason ?? TombstoneReason.deleted));
           }
         }
         await _db
@@ -406,9 +382,10 @@ class SyncEngine {
         if (!page.hasMore) await _outbox.dropApplied();
       });
       if (stopped()) return;
-      if (gone.isNotEmpty) _listsChanged.add(ListsChanged(gone: gone, goneDetails: goneDetails));
+      final changed = ListsChanged(gone: gone);
+      if (gone.isNotEmpty) _listsChanged.add(changed);
       // Lists whose Items changed: recount their Items to buy.
-      unawaited(_recount(touched.difference(gone)));
+      unawaited(_recount(touched.difference(changed.goneIds)));
       cursor = page.cursor;
       if (!page.hasMore) return;
     }

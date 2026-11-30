@@ -1,9 +1,15 @@
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart' show ValueListenable, ValueNotifier;
 
 import '../api/generated/cesta_api.dart';
 import '../api/network.dart';
 import '../db/app_database.dart';
 import '../lists/lists_controller.dart';
+import '../sync/outbox.dart';
+
+/// How many Members a List can have, the Owner included, until the server
+/// says otherwise.
+const defaultMaxMembersPerList = 20;
 
 /// Active Members of a List and the server's configured Member limit.
 final class ListMembers {
@@ -74,14 +80,21 @@ final class MembersOwnerCannotLeave extends MembersFailure {
 
 /// Manages the Members of Lists: loading active Members, removing an Editor
 /// (Owner only), and leaving a List (Editor only). Writes need the network
-/// (ADR-0001); cached Members in [_db] keep screens working offline and let
-/// them spot former Members.
+/// (ADR-0001); cached Members in [_db] keep screens working offline.
 class Members {
-  Members({required this._api, required this._db, required this._lists});
+  Members({required this._api, required this._db, required this._outbox, required this._lists});
 
   final ApiClient _api;
   final AppDatabase _db;
+  final ChangeOutbox _outbox;
   final ListsController _lists;
+
+  final _maxMembers = ValueNotifier(defaultMaxMembersPerList);
+
+  /// How many Members a List can have, the Owner included: the server's
+  /// limit as it last reported it since the app started, else the server's
+  /// default. A full List then still shows full when its Members can't load.
+  ValueListenable<int> get maxMembers => _maxMembers;
 
   /// Watches the cached active Members of List [listId], Owner first and then
   /// Editors by joinedAt ascending.
@@ -134,6 +147,7 @@ class Members {
   Future<MembersResult<ListMembers>> _cacheMembers(String listId, ListMembersResponse response) async {
     await _db.saveKnownListMembers(listId, response.members);
     _lists.membersUpdated(listId, response.members);
+    _maxMembers.value = response.maxMembers;
     return MembersDone(ListMembers(members: response.members, maxMembers: response.maxMembers));
   }
 
@@ -144,10 +158,15 @@ class Members {
   }
 
   Future<MembersResult<void>> _forgetList(String listId, MembersResult<void> result) async {
-    await _db.forgetListData(listId);
+    await _db.transaction(() async {
+      await _outbox.dropList(listId);
+      await _db.forgetListData(listId);
+    });
     _lists.changed(gone: {listId}, toBuy: const {});
     return result;
   }
+
+  void dispose() => _maxMembers.dispose();
 
   Future<MembersResult<T>> _call<T>(Future<MembersResult<T>> Function() call) async {
     try {

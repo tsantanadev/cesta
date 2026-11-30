@@ -132,13 +132,8 @@ GoRouter buildRouter({
       routes: [
         GoRoute(
           path: 'add',
-          builder: (_, state) => AddItemsScreen(
-            listId: state.pathParameters['listId']!,
-            session: session,
-            lists: lists,
-            items: items,
-            members: members,
-          ),
+          builder: (_, state) =>
+              AddItemsScreen(listId: state.pathParameters['listId']!, session: session, lists: lists, items: items),
         ),
         GoRoute(
           path: 'share',

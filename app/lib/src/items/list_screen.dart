@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../l10n/app_localizations.dart';
 import '../api/generated/cesta_api.dart';
 import '../lists/lists_controller.dart';
+import '../members/member_label.dart';
 import '../members/members.dart';
 import '../members/members_messages.dart';
 import '../routes.dart';
@@ -53,8 +54,6 @@ class _ListScreenState extends State<ListScreen> {
   StreamSubscription<List<MemberSummary>>? _membersSub;
   StreamSubscription<int>? _pendingSub;
 
-  Set<String> get _memberIds => {for (final m in _members) m.id};
-
   @override
   void initState() {
     super.initState();
@@ -95,18 +94,17 @@ class _ListScreenState extends State<ListScreen> {
   Future<void> _refresh() => Future.wait([widget.sync.sync(), widget.members.load(widget.listId)]);
 
   /// Opens [item] to edit or remove it (Figma "12 Opened item" 38:2519).
-  void _openItem(ShownItem item) => widget.session.asMe(
-    (me) => showOpenedItem(context, items: widget.items, item: item, me: me, activeMemberIds: _memberIds),
-  );
+  void _openItem(ShownItem item) =>
+      widget.session.asMe((me) => showOpenedItem(context, items: widget.items, item: item, me: me));
 
   String _checkedByLabel(AppLocalizations l10n, ShownItem item, String? myId) {
     final checkedBy = item.checkedBy;
     if (checkedBy == null) return '';
-    if (checkedBy.id == myId) return l10n.listCheckedByYou;
-    if (isFormerMember(checkedBy.id, formerMember: item.checkedByFormerMember, activeMemberIds: _memberIds)) {
-      return l10n.listCheckedByFormerMember;
-    }
-    return checkedBy.displayName;
+    return switch (memberLabel(checkedBy, formerMember: item.checkedByFormerMember, myId: myId)) {
+      MemberLabel.you => l10n.listCheckedByYou,
+      MemberLabel.formerMember => l10n.listCheckedByFormerMember,
+      MemberLabel.name => checkedBy.displayName,
+    };
   }
 
   /// Opens Add items, unless the List is already full (Figma "14 Item limit").
