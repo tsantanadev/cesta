@@ -22,15 +22,15 @@ import (
 	"os"
 
 	"github.com/google/uuid"
+	"go.opentelemetry.io/contrib/detectors/gcp"
 	"go.opentelemetry.io/otel"
-	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/exporters/otlp/otlpmetric/otlpmetrichttp"
 	"go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracehttp"
 	"go.opentelemetry.io/otel/propagation"
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/sdk/resource"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
-	semconv "go.opentelemetry.io/otel/semconv/v1.26.0"
+	semconv "go.opentelemetry.io/otel/semconv/v1.43.0"
 )
 
 // Shutdown flushes and stops telemetry export.
@@ -80,29 +80,50 @@ func Setup(ctx context.Context, serviceName, version string) (Shutdown, error) {
 	}, nil
 }
 
-// instanceID tells this process apart from other instances of the service (Cloud Run
-// scales out), so their cumulative counters are separate series. It is generated once
-// per process.
-var instanceID = uuid.NewString()
+// processInstanceID is this process's service.instance.id when the platform gives none
+// (anywhere but Cloud Run), so instances' cumulative counters stay separate series.
+var processInstanceID = uuid.NewString()
 
-// NewResource describes this process to the telemetry backend: its service name and
-// version, its service.instance.id, the Cloud Run revision (K_REVISION, set by Cloud
-// Run), then OTEL_SERVICE_NAME and OTEL_RESOURCE_ATTRIBUTES, which win (later detectors
-// override earlier ones).
+// NewResource describes this process to the telemetry backend. In order, later sources
+// overriding earlier ones:
+//
+//   - the platform, from the GCP resource detector: on Cloud Run cloud.provider,
+//     cloud.platform, cloud.account.id, cloud.region, faas.name (the service), faas.version
+//     (the revision) and faas.instance (the instance); off GCP, nothing
+//   - service.name and service.version
+//   - OTEL_SERVICE_NAME and OTEL_RESOURCE_ATTRIBUTES
+//
+// service.instance.id, unless the environment sets it, is the Cloud Run instance ID
+// (faas.instance), so telemetry joins up with Cloud Run's own logs and metrics, and a
+// per-process UUID elsewhere.
 func NewResource(ctx context.Context, serviceName, version string) (*resource.Resource, error) {
-	attrs := []attribute.KeyValue{
-		semconv.ServiceName(serviceName),
-		semconv.ServiceVersion(version),
-		semconv.ServiceInstanceID(instanceID),
-	}
-	if rev := os.Getenv("K_REVISION"); rev != "" {
-		attrs = append(attrs, attribute.String("cloud.run.revision", rev))
-	}
+	return newResource(ctx, serviceName, version, gcp.NewDetector())
+}
+
+func newResource(ctx context.Context, serviceName, version string, platform resource.Detector) (*resource.Resource, error) {
 	res, err := resource.New(ctx,
 		resource.WithTelemetrySDK(),
-		resource.WithAttributes(attrs...),
+		resource.WithDetectors(platform),
+		resource.WithAttributes(semconv.ServiceName(serviceName), semconv.ServiceVersion(version)),
 		resource.WithFromEnv(),
 	)
+	switch {
+	case errors.Is(err, resource.ErrPartialResource):
+		// Some platform attributes could not be read (e.g. a metadata server hiccup):
+		// export with the rest rather than fail startup.
+		otel.Handle(err)
+	case err != nil:
+		return nil, fmt.Errorf("telemetry: resource: %w", err)
+	}
+
+	if _, ok := res.Set().Value(semconv.ServiceInstanceIDKey); ok {
+		return res, nil
+	}
+	id := processInstanceID
+	if v, ok := res.Set().Value(semconv.FaaSInstanceKey); ok && v.AsString() != "" {
+		id = v.AsString()
+	}
+	res, err = resource.Merge(res, resource.NewSchemaless(semconv.ServiceInstanceID(id)))
 	if err != nil {
 		return nil, fmt.Errorf("telemetry: resource: %w", err)
 	}

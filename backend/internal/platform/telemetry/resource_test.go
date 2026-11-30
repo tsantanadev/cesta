@@ -1,42 +1,67 @@
 package telemetry_test
 
 import (
-	"fmt"
-	"os"
-	"os/exec"
-	"strings"
+	"context"
 	"testing"
 
 	"github.com/google/uuid"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/sdk/resource"
 
 	"github.com/tsantanadev/cesta/backend/internal/platform/telemetry"
 )
 
-// cleanResourceEnv clears OTEL_RESOURCE_ATTRIBUTES for t, so attributes set in the
-// developer's or CI's environment can't override what NewResource detects.
+// platform is a fake resource detector standing in for the GCP detector.
+type platform struct {
+	attrs []attribute.KeyValue
+	err   error
+}
+
+func (p platform) Detect(context.Context) (*resource.Resource, error) {
+	if p.attrs == nil {
+		return nil, p.err
+	}
+	return resource.NewSchemaless(p.attrs...), p.err
+}
+
+// offGCP is what the GCP detector finds when not running on Google Cloud: nothing.
+var offGCP = platform{}
+
+// cloudRun is what the GCP detector finds on a Cloud Run instance.
+var cloudRun = platform{attrs: []attribute.KeyValue{
+	attribute.String("cloud.provider", "gcp"),
+	attribute.String("cloud.platform", "gcp_cloud_run"),
+	attribute.String("faas.name", "cesta-backend"),
+	attribute.String("faas.version", "cesta-backend-00042-xyz"),
+	attribute.String("faas.instance", "0069c7a988f4f0c8"),
+}}
+
+// cleanResourceEnv clears OTEL_SERVICE_NAME and OTEL_RESOURCE_ATTRIBUTES for t, so
+// values set in the developer's or CI's environment can't override what is detected.
 func cleanResourceEnv(t *testing.T) {
 	t.Helper()
+	t.Setenv("OTEL_SERVICE_NAME", "")
 	t.Setenv("OTEL_RESOURCE_ATTRIBUTES", "")
 }
 
-func resourceAttrs(t *testing.T) map[string]string {
+func resourceAttrs(t *testing.T, on platform) map[string]string {
 	t.Helper()
-	res, err := telemetry.NewResource(t.Context(), "cesta-backend", "abc123")
+	res, err := telemetry.NewResourceOn(t.Context(), "cesta-backend", "abc123", on)
 	if err != nil {
 		t.Fatalf("NewResource: %v", err)
 	}
 	attrs := map[string]string{}
 	for _, kv := range res.Attributes() {
-		attrs[string(kv.Key)] = kv.Value.String()
+		attrs[string(kv.Key)] = kv.Value.Emit()
 	}
 	return attrs
 }
 
 func TestResourceNamesTheServiceAndVersion(t *testing.T) {
-	t.Setenv("OTEL_SERVICE_NAME", "")
+	cleanResourceEnv(t)
 	t.Setenv("OTEL_RESOURCE_ATTRIBUTES", "deployment.environment.name=dev")
 
-	attrs := resourceAttrs(t)
+	attrs := resourceAttrs(t, offGCP)
 
 	if attrs["service.name"] != "cesta-backend" {
 		t.Errorf("service.name = %q, want cesta-backend", attrs["service.name"])
@@ -50,20 +75,20 @@ func TestResourceNamesTheServiceAndVersion(t *testing.T) {
 }
 
 func TestResourceLetsTheEnvironmentOverrideTheServiceName(t *testing.T) {
-	t.Setenv("OTEL_SERVICE_NAME", "cesta-backend-canary")
 	cleanResourceEnv(t)
+	t.Setenv("OTEL_SERVICE_NAME", "cesta-backend-canary")
 
-	attrs := resourceAttrs(t)
+	attrs := resourceAttrs(t, cloudRun)
 
 	if attrs["service.name"] != "cesta-backend-canary" {
 		t.Errorf("service.name = %q, want cesta-backend-canary (OTEL_SERVICE_NAME wins)", attrs["service.name"])
 	}
 }
 
-func TestResourceIdentifiesThisProcessWithAStableUUID(t *testing.T) {
+func TestResourceOffGCPIdentifiesThisProcessWithAStableUUID(t *testing.T) {
 	cleanResourceEnv(t)
 
-	first, second := resourceAttrs(t)["service.instance.id"], resourceAttrs(t)["service.instance.id"]
+	first, second := resourceAttrs(t, offGCP)["service.instance.id"], resourceAttrs(t, offGCP)["service.instance.id"]
 
 	if _, err := uuid.Parse(first); err != nil {
 		t.Fatalf("service.instance.id = %q, want a UUID: %v", first, err)
@@ -73,79 +98,49 @@ func TestResourceIdentifiesThisProcessWithAStableUUID(t *testing.T) {
 	}
 }
 
-// printInstanceIDEnv makes TestHelperPrintInstanceID print this process's instance ID,
-// so a test can compare it with another process's.
-const printInstanceIDEnv = "CESTA_TEST_PRINT_INSTANCE_ID"
+func TestResourceOnCloudRunDescribesTheServiceRevisionAndInstance(t *testing.T) {
+	cleanResourceEnv(t)
 
-func TestHelperPrintInstanceID(t *testing.T) {
-	if os.Getenv(printInstanceIDEnv) == "" {
-		t.Skip("helper process only")
-	}
-	fmt.Printf("instance=%s\n", resourceAttrs(t)["service.instance.id"])
-}
+	attrs := resourceAttrs(t, cloudRun)
 
-func instanceIDOfNewProcess(t *testing.T) string {
-	t.Helper()
-	cmd := exec.CommandContext(t.Context(), os.Args[0], "-test.run=^TestHelperPrintInstanceID$", "-test.count=1")
-	cmd.Env = append(os.Environ(), printInstanceIDEnv+"=1", "OTEL_RESOURCE_ATTRIBUTES=")
-	out, err := cmd.Output()
-	if err != nil {
-		t.Fatalf("helper process: %v\n%s", err, out)
-	}
-	for line := range strings.SplitSeq(string(out), "\n") {
-		if id, ok := strings.CutPrefix(line, "instance="); ok {
-			return id
+	for key, want := range map[string]string{
+		"cloud.platform":      "gcp_cloud_run",
+		"faas.name":           "cesta-backend",
+		"faas.version":        "cesta-backend-00042-xyz",
+		"faas.instance":       "0069c7a988f4f0c8",
+		"service.instance.id": "0069c7a988f4f0c8", // Cloud Run's own instance ID, not a UUID
+		"service.name":        "cesta-backend",
+	} {
+		if attrs[key] != want {
+			t.Errorf("%s = %q, want %q", key, attrs[key], want)
 		}
 	}
-	t.Fatalf("helper process printed no instance ID:\n%s", out)
-	return ""
 }
 
-func TestResourceGivesEveryProcessADifferentInstanceID(t *testing.T) {
+func TestResourceKeepsWhatThePlatformFoundWhenSomeOfItFailed(t *testing.T) {
 	cleanResourceEnv(t)
+	partial := platform{attrs: cloudRun.attrs[:2], err: resource.ErrPartialResource}
 
-	a, b := instanceIDOfNewProcess(t), instanceIDOfNewProcess(t)
+	attrs := resourceAttrs(t, partial)
 
-	if a == "" || a == b {
-		t.Errorf("two processes reported service.instance.id %q and %q, want two different IDs", a, b)
+	if attrs["cloud.platform"] != "gcp_cloud_run" {
+		t.Errorf("cloud.platform = %q, want gcp_cloud_run (kept from the partial detection)", attrs["cloud.platform"])
 	}
-	if mine := resourceAttrs(t)["service.instance.id"]; mine == a || mine == b {
-		t.Errorf("this process shares service.instance.id %q with a helper process", mine)
-	}
-}
-
-func TestResourceNamesTheCloudRunRevisionWhenRunningOnCloudRun(t *testing.T) {
-	cleanResourceEnv(t)
-	t.Setenv("K_REVISION", "cesta-backend-00042-xyz")
-
-	attrs := resourceAttrs(t)
-
-	if attrs["cloud.run.revision"] != "cesta-backend-00042-xyz" {
-		t.Errorf("cloud.run.revision = %q, want cesta-backend-00042-xyz (from K_REVISION)", attrs["cloud.run.revision"])
-	}
-}
-
-func TestResourceOmitsTheCloudRunRevisionOutsideCloudRun(t *testing.T) {
-	cleanResourceEnv(t)
-	t.Setenv("K_REVISION", "")
-
-	attrs := resourceAttrs(t)
-
-	if v, ok := attrs["cloud.run.revision"]; ok {
-		t.Errorf("cloud.run.revision = %q without K_REVISION, want it absent", v)
+	if _, err := uuid.Parse(attrs["service.instance.id"]); err != nil {
+		t.Errorf("service.instance.id = %q without faas.instance, want the process UUID", attrs["service.instance.id"])
 	}
 }
 
 func TestResourceLetsTheEnvironmentOverrideTheInstanceIDAndRevision(t *testing.T) {
-	t.Setenv("K_REVISION", "cesta-backend-00042-xyz")
-	t.Setenv("OTEL_RESOURCE_ATTRIBUTES", "service.instance.id=pinned-instance,cloud.run.revision=pinned-revision")
+	cleanResourceEnv(t)
+	t.Setenv("OTEL_RESOURCE_ATTRIBUTES", "service.instance.id=pinned-instance,faas.version=pinned-revision")
 
-	attrs := resourceAttrs(t)
+	attrs := resourceAttrs(t, cloudRun)
 
 	if attrs["service.instance.id"] != "pinned-instance" {
 		t.Errorf("service.instance.id = %q, want pinned-instance (OTEL_RESOURCE_ATTRIBUTES wins)", attrs["service.instance.id"])
 	}
-	if attrs["cloud.run.revision"] != "pinned-revision" {
-		t.Errorf("cloud.run.revision = %q, want pinned-revision (OTEL_RESOURCE_ATTRIBUTES wins)", attrs["cloud.run.revision"])
+	if attrs["faas.version"] != "pinned-revision" {
+		t.Errorf("faas.version = %q, want pinned-revision (OTEL_RESOURCE_ATTRIBUTES wins)", attrs["faas.version"])
 	}
 }
