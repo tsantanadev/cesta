@@ -29,6 +29,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"go.opentelemetry.io/otel/metric"
 
 	"github.com/tsantanadev/cesta/backend/internal/identity"
 	"github.com/tsantanadev/cesta/backend/internal/lists"
@@ -103,13 +104,16 @@ type Service struct {
 	lists    *lists.Service
 	members  *membership.Service
 	identity *identity.Service
+	metrics  metrics
 }
 
-// NewService returns a Service backed by db.
+// NewService returns a Service backed by db that records its metrics with mp.
+// Pass otel.GetMeterProvider(): when export is off it is a no-op.
 func NewService(
 	db *pgxpool.Pool, c clock.Clock, ls *lists.Service, members *membership.Service, users *identity.Service,
+	mp metric.MeterProvider,
 ) *Service {
-	return &Service{db: db, clock: c, lists: ls, members: members, identity: users}
+	return &Service{db: db, clock: c, lists: ls, members: members, identity: users, metrics: newMetrics(mp)}
 }
 
 // Push applies ms in order, each in its own transaction, on behalf of userID
@@ -135,9 +139,11 @@ func (s *Service) Push(ctx context.Context, userID uuid.UUID, ms []Mutation) ([]
 	return out, nil
 }
 
-// pushOne applies m once: a retry returns the stored result unchanged.
+// pushOne applies m once: a retry returns the stored result unchanged. It
+// records m in the metrics once its transaction commits.
 func (s *Service) pushOne(ctx context.Context, userID uuid.UUID, m Mutation) (Result, error) {
 	var res Result
+	var replayed bool
 	err := pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
 		// Serialize concurrent retries of the same mutation.
 		if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock(hashtextextended('sync:mutation:' || $1 || ':' || $2, 0))",
@@ -146,7 +152,7 @@ func (s *Service) pushOne(ctx context.Context, userID uuid.UUID, m Mutation) (Re
 		}
 		stored, found, err := storedResult(ctx, tx, userID, m.ID)
 		if err != nil || found {
-			res = stored
+			res, replayed = stored, found
 			return err
 		}
 		now := s.clock.Now()
@@ -168,6 +174,7 @@ func (s *Service) pushOne(ctx context.Context, userID uuid.UUID, m Mutation) (Re
 	if err != nil {
 		return Result{}, fmt.Errorf("sync: push: %w", err)
 	}
+	s.metrics.mutation(ctx, m.Type, res, replayed)
 	return res, nil
 }
 
