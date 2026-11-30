@@ -5,6 +5,14 @@
 // OTLP/HTTP export of both traces and metrics, with personal span attributes dropped
 // (RedactingExporter). The exporters read the standard OTEL_* variables themselves
 // (OTEL_EXPORTER_OTLP_HEADERS, OTEL_SERVICE_NAME, ...).
+//
+// # Cardinality rule
+//
+// Metric attributes take only values from a fixed, known set: routes, enum values (such
+// as mutation types or rejection reasons) and outcomes. They never carry a User, List,
+// Item or mutation ID, or an email: each distinct value is a new time series, and those
+// would be both unbounded and personal data. Questions about a single entity go to
+// traces, which already drop personal attributes (RedactingExporter).
 package telemetry
 
 import (

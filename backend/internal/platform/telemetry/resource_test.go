@@ -80,7 +80,7 @@ func TestHelperPrintInstanceID(t *testing.T) {
 
 func instanceIDOfNewProcess(t *testing.T) string {
 	t.Helper()
-	cmd := exec.Command(os.Args[0], "-test.run=^TestHelperPrintInstanceID$", "-test.count=1")
+	cmd := exec.CommandContext(t.Context(), os.Args[0], "-test.run=^TestHelperPrintInstanceID$", "-test.count=1")
 	cmd.Env = append(os.Environ(), printInstanceIDEnv+"=1", "OTEL_RESOURCE_ATTRIBUTES=")
 	out, err := cmd.Output()
 	if err != nil {
