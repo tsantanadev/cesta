@@ -1190,6 +1190,18 @@ abstract class AppLocalizations {
   /// **'You were removed from a list.'**
   String get listRemovedFromGeneric;
 
+  /// Toast (Figma 22): the Owner deleted this List or their account.
+  ///
+  /// In en, this message translates to:
+  /// **'“{name}” was deleted by its owner.'**
+  String listDeletedByOwner(String name);
+
+  /// Toast (Figma 22): the Owner deleted a List whose name is not cached on the device.
+  ///
+  /// In en, this message translates to:
+  /// **'A list was deleted by its owner.'**
+  String get listDeletedByOwnerGeneric;
+
   /// Shown instead of a display name inside 'Added by ...' / 'Checked by ...' when that User is no longer a Member of the List.
   ///
   /// In en, this message translates to:

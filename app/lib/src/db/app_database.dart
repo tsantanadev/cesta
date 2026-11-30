@@ -321,6 +321,21 @@ class AppDatabase extends _$AppDatabase {
     await delete(syncCursor).go();
   });
 
+  /// Forgets all local User data in one transaction (account deletion):
+  /// signed-in User, cached Lists and Members, Items, Item history, outbox,
+  /// pull cursor, Share links, and any pending deep link.
+  Future<void> clearAllUserData() => transaction(() async {
+    await delete(signedInUser).go();
+    await delete(knownListMembers).go();
+    await delete(knownLists).go();
+    await delete(madeShareLinks).go();
+    await delete(syncedItems).go();
+    await delete(syncedHistory).go();
+    await delete(outbox).go();
+    await delete(syncCursor).go();
+    await delete(pendingDeepLink).go();
+  });
+
   /// Forgets what is stored locally for List [listId]: the List, its Items,
   /// Item history, cached Members and Share link. Its pending changes are
   /// the outbox's to drop (`ChangeOutbox.dropList`).

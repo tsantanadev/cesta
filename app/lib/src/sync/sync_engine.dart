@@ -41,7 +41,7 @@ final class GoneList {
   /// The List's name on this device before it was forgotten, if cached.
   final String? name;
 
-  /// Why the List disappeared: deleted, removed, or left.
+  /// Why the List disappeared: deleted, deleted by owner, removed, or left.
   final TombstoneReason reason;
 }
 
@@ -50,8 +50,8 @@ final class GoneList {
 final class ListsChanged {
   const ListsChanged({this.gone = const [], this.toBuy = const {}});
 
-  /// Lists the User can no longer see (deleted, removed, or left), each with
-  /// why and its cached name.
+  /// Lists the User can no longer see (deleted, deleted by owner, removed, or
+  /// left), each with why and its cached name.
   final List<GoneList> gone;
 
   /// The IDs of the [gone] Lists.
@@ -169,9 +169,9 @@ class SyncEngine {
     _failures = 0;
     _lifecycle?.dispose();
     _lifecycle = null;
-    await _networkChanges?.cancel();
+    unawaited(_networkChanges?.cancel());
     _networkChanges = null;
-    await _localChanges?.cancel();
+    unawaited(_localChanges?.cancel());
     _localChanges = null;
     await _current;
   }
@@ -248,8 +248,9 @@ class SyncEngine {
   /// an answer without a result for a change) must not block the outbox:
   /// the changes are then pushed one at a time, and each one still refused
   /// is rolled back and reported. A change refused because the User is no
-  /// longer a Member drops every change to that List, unreported: the pull
-  /// that follows brings the List's tombstone, which says why it went.
+  /// longer a Member or the List was deleted drops every change to that List,
+  /// unreported: the pull that follows brings the List's tombstone, which
+  /// says why it went.
   Future<void> _push(int generation) async {
     bool stopped() => generation != _generation;
     var size = pushBatch;
@@ -285,7 +286,7 @@ class SyncEngine {
         dropped.addAll(await _rollBack(row, answer.refusal, null, generation));
       } else if (r.status == MutationResultStatus.applied) {
         await _outbox.markApplied(row);
-      } else if (r.reason?.code == ApiErrorCode.notAMember) {
+      } else if (r.reason?.code == ApiErrorCode.notAMember || r.reason?.code == ApiErrorCode.listDeleted) {
         for (final m in batch) {
           if (m.listId == row.listId) dropped.add(m.seq);
         }
@@ -318,7 +319,7 @@ class SyncEngine {
     id: m.mutationId,
     type: m.type,
     entityId: m.itemId,
-    listId: m.type == MutationType.itemCreate ? m.listId : null,
+    listId: m.listId,
     fields: m.type.removesItem ? null : m.fields,
     clientTimestamp: DateTime.fromMicrosecondsSinceEpoch(m.clientTimestampMicros, isUtc: true),
   );

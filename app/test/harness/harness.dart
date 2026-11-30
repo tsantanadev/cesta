@@ -1,8 +1,12 @@
+import 'dart:async' show unawaited;
 import 'dart:ui' show Tristate;
 
 import 'package:cesta/src/app.dart';
 import 'package:cesta/src/db/app_database.dart';
 import 'package:cesta/src/items/items_store.dart';
+import 'package:cesta/src/items/list_screen.dart';
+import 'package:cesta/src/lists/lists_screen.dart';
+import 'package:cesta/src/session/session_controller.dart';
 import 'package:cesta/src/sync/outbox.dart';
 import 'package:cesta/src/ui/components.dart';
 import 'package:drift/drift.dart' show DatabaseConnection;
@@ -338,6 +342,34 @@ class Harness {
 
   /// From a List's screen, opens Share list (06).
   Future<void> openShareList() => tap(find.byTooltip('Share list'));
+
+  /// The live [SessionController] of the running app.
+  SessionController get session => find.byType(ListsScreen).evaluate().isNotEmpty
+      ? tester.widget<ListsScreen>(find.byType(ListsScreen)).session
+      : tester.widget<ListScreen>(find.byType(ListScreen)).session;
+
+  /// Calls [SessionController.deleteAccount] from a frame callback (the same
+  /// zone a widget tap runs in) and pumps until it finishes and settles.
+  Future<DeleteAccountFailure?> deleteAccount() async {
+    DeleteAccountFailure? failure;
+    var done = false;
+    final target = session;
+    tester.binding.addPostFrameCallback((_) {
+      unawaited(
+        target.deleteAccount().then((f) {
+          failure = f;
+          done = true;
+        }),
+      );
+    });
+    tester.binding.scheduleFrame();
+    for (var i = 0; i < 50 && !done; i++) {
+      await tester.pump(const Duration(milliseconds: 10));
+    }
+    if (!done) fail('deleteAccount did not finish after 50 pumps');
+    await tester.pumpAndSettle();
+    return failure;
+  }
 
   /// The text in the field labelled [label].
   String textInField(String label) => fieldController(tester, label).text;

@@ -184,6 +184,8 @@
   "shareGoToLists": "Ir para suas listas",
   "listRemovedFrom": "Você foi removido de “{name}”.",
   "listRemovedFromGeneric": "Você foi removido de uma lista.",
+  "listDeletedByOwner": "“{name}” foi excluída pelo dono.",
+  "listDeletedByOwnerGeneric": "Uma lista foi excluída pelo dono.",
   "formerMember": "ex-membro",
   "listCheckedByFormerMember": "Ex-membro",
   "membersTitle": "Membros",
