@@ -653,4 +653,38 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get listCheckedByFormerMember => 'Former member';
+
+  @override
+  String get membersTitle => 'Members';
+
+  @override
+  String membersListHeader(String list, int count) {
+    String _temp0 = intl.Intl.pluralLogic(count, locale: localeName, other: '$count members', one: '1 member');
+    return '$list · $_temp0';
+  }
+
+  @override
+  String memberYou(String name) {
+    return '$name (you)';
+  }
+
+  @override
+  String get roleOwner => 'Owner';
+
+  @override
+  String get roleEditor => 'Editor';
+
+  @override
+  String get membersLeaveList => 'Leave list';
+
+  @override
+  String membersLeaveTitle(String list) {
+    return 'Leave $list?';
+  }
+
+  @override
+  String get membersLeaveBody => 'You’ll lose access to this list. Items you added stay on it.';
+
+  @override
+  String get errorOwnerCannotLeave => 'You own this list, so you can’t leave it.';
 }

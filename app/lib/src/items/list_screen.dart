@@ -45,6 +45,7 @@ class ListScreen extends StatefulWidget {
 
 class _ListScreenState extends State<ListScreen> {
   List<ShownItem> _shown = const [];
+  List<MemberSummary> _members = const [];
   Set<String> _memberIds = const {};
   int _pending = 0;
   bool _loaded = false;
@@ -65,7 +66,12 @@ class _ListScreenState extends State<ListScreen> {
         );
     _membersSub = widget.members
         .watch(widget.listId)
-        .listen((ms) => setState(() => _memberIds = {for (final m in ms) m.id}));
+        .listen(
+          (ms) => setState(() {
+            _members = ms;
+            _memberIds = {for (final m in ms) m.id};
+          }),
+        );
     _pendingSub = widget.items.watchPendingCount(widget.listId).listen((n) => setState(() => _pending = n));
     // Show what other Members changed since the last sync (story 43).
     unawaited(widget.sync.sync());
@@ -145,12 +151,24 @@ class _ListScreenState extends State<ListScreen> {
                       // is nothing under it: back goes to the Lists.
                       CesBackButton(onPressed: () => context.canPop() ? context.pop() : context.go(Routes.home)),
                       const Spacer(),
-                      // Only the Owner shares the List (Figma "Share" 4:163).
+                      // Only the Owner shares the List (Figma "Share" 4:163);
+                      // Editors tap the Member avatars to open read-only Members (18).
                       if (_list?.role == Role.owner)
                         CesTopBarButton(
                           icon: CesIcons.share,
                           tooltip: l10n.shareTitle,
                           onPressed: () => unawaited(context.push(Routes.shareList(widget.listId))),
+                        )
+                      else if (_list?.role == Role.editor)
+                        CesMemberAvatarsButton(
+                          names: [
+                            for (final m
+                                in _members.isNotEmpty ? _members : (_list?.members ?? const <MemberSummary>[]))
+                              m.displayName,
+                          ],
+                          totalCount: _members.isNotEmpty ? _members.length : (_list?.memberCount ?? 0),
+                          tooltip: l10n.membersTitle,
+                          onPressed: () => unawaited(context.push(Routes.listMembers(widget.listId))),
                         ),
                     ],
                   ),

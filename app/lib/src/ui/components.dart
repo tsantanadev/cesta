@@ -8,6 +8,7 @@ export 'cards.dart';
 export 'controls.dart';
 export 'icons.dart';
 export 'items.dart';
+export 'members.dart';
 export 'overlays.dart';
 export 'scaffolds.dart';
 export 'share.dart';

@@ -1189,6 +1189,60 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Former member'**
   String get listCheckedByFormerMember;
+
+  /// Title of the Editor's Members screen (18), and tooltip of the Editor's Members avatars on a List.
+  ///
+  /// In en, this message translates to:
+  /// **'Members'**
+  String get membersTitle;
+
+  /// Heading over the Members on the Editor's Members screen (18).
+  ///
+  /// In en, this message translates to:
+  /// **'{list} · {count, plural, =1{1 member} other{{count} members}}'**
+  String membersListHeader(String list, int count);
+
+  /// How a Member row labels the signed-in User.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} (you)'**
+  String memberYou(String name);
+
+  /// Role label on a Member row for the List's Owner.
+  ///
+  /// In en, this message translates to:
+  /// **'Owner'**
+  String get roleOwner;
+
+  /// Role label on a Member row for an Editor.
+  ///
+  /// In en, this message translates to:
+  /// **'Editor'**
+  String get roleEditor;
+
+  /// Action on the Members screen (18) and Leave list sheet (18b) that ends the Editor's membership on the List.
+  ///
+  /// In en, this message translates to:
+  /// **'Leave list'**
+  String get membersLeaveList;
+
+  /// Title of the Leave list confirmation sheet (18b).
+  ///
+  /// In en, this message translates to:
+  /// **'Leave {list}?'**
+  String membersLeaveTitle(String list);
+
+  /// Body of the Leave list confirmation sheet (18b).
+  ///
+  /// In en, this message translates to:
+  /// **'You’ll lose access to this list. Items you added stay on it.'**
+  String get membersLeaveBody;
+
+  /// Shown if the server reports that the Owner tried to leave a List.
+  ///
+  /// In en, this message translates to:
+  /// **'You own this list, so you can’t leave it.'**
+  String get errorOwnerCannotLeave;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

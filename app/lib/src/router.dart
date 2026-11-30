@@ -11,6 +11,7 @@ import 'lists/lists_controller.dart';
 import 'lists/lists_screen.dart';
 import 'lists/recently_deleted_screen.dart';
 import 'members/members.dart';
+import 'members/members_screen.dart';
 import 'pending_link.dart';
 import 'routes.dart';
 import 'session/display_name_screen.dart';
@@ -143,6 +144,11 @@ GoRouter buildRouter({
           path: 'share',
           builder: (_, state) =>
               ShareListScreen(listId: state.pathParameters['listId']!, lists: lists, sharing: sharing),
+        ),
+        GoRoute(
+          path: 'members',
+          builder: (_, state) =>
+              MembersScreen(listId: state.pathParameters['listId']!, session: session, lists: lists, members: members),
         ),
       ],
     ),
