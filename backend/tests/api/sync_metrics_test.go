@@ -2,14 +2,15 @@ package api_test
 
 import (
 	"context"
+	"maps"
 	"net/http"
 	"slices"
 	"sort"
 	"strings"
 	"testing"
 
+	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
-	"go.opentelemetry.io/otel/metric/noop"
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 
@@ -274,7 +275,7 @@ func TestEachPullRecordsHowManyChangesItReturnedAndWhetherMoreRemain(t *testing.
 	pushOK(t, ana,
 		createItem(groceriesID, milkID, `{"name": "Milk"}`),
 		createItem(groceriesID, breadID, `{"name": "Bread", "checked": true}`))
-	pushOK(t, ana, clearItem(breadID)) // a tombstone and a history entry
+	pushOK(t, ana, clearItem(breadID)) // a tombstone and an Item history entry
 
 	first := pullPage(t, ana, "", 2)
 	rest := pullPage(t, ana, first.Cursor, 2)
@@ -292,7 +293,9 @@ func TestEachPullRecordsHowManyChangesItReturnedAndWhetherMoreRemain(t *testing.
 }
 
 // allowedSyncAttributes are every attribute a sync metric may carry, with every
-// value it may take (the cardinality rule): never an ID or personal data.
+// value it may take (the cardinality rule): never an ID or personal data. It is
+// written out rather than derived from package sync's constants, so a new value
+// is a deliberate change here and not one the test accepts by construction.
 var allowedSyncAttributes = map[string][]string{
 	"type":    {"item_create", "item_update", "item_delete", "item_clear", "unknown"},
 	"outcome": {"applied", "rejected", "replayed"},
@@ -313,28 +316,18 @@ func TestSyncMetricsCarryOnlyAttributesFromFixedSets(t *testing.T) {
 	push(t, ana, add)
 	pullPage(t, ana, "", 1)
 
-	var rm metricdata.ResourceMetrics
-	if err := reader.Collect(t.Context(), &rm); err != nil {
-		t.Fatalf("collect: %v", err)
-	}
-	seen := 0
-	for _, sm := range rm.ScopeMetrics {
-		for _, m := range sm.Metrics {
-			if !strings.HasPrefix(m.Name, "cesta.sync.") {
-				continue
-			}
-			seen++
-			for _, set := range attributeSets(m.Data) {
-				for _, kv := range set.ToSlice() {
-					if !slices.Contains(allowedSyncAttributes[string(kv.Key)], kv.Value.String()) {
-						t.Errorf("%s carries %s=%q, outside the fixed sets", m.Name, kv.Key, kv.Value.String())
-					}
+	metrics := syncMetrics(t, reader)
+	for name, data := range metrics {
+		for _, set := range attributeSets(data) {
+			for _, kv := range set.ToSlice() {
+				if !slices.Contains(allowedSyncAttributes[string(kv.Key)], kv.Value.String()) {
+					t.Errorf("%s carries %s=%q, outside the fixed sets", name, kv.Key, kv.Value.String())
 				}
 			}
 		}
 	}
-	if seen != 4 {
-		t.Fatalf("saw %d sync metrics, want all 4", seen)
+	if len(metrics) != 4 {
+		t.Fatalf("saw sync metrics %v, want all 4", slices.Sorted(maps.Keys(metrics)))
 	}
 }
 
@@ -359,9 +352,12 @@ func attributeSets(data metricdata.Aggregation) []attribute.Set {
 }
 
 func TestSyncMetricsAreANoOpWhenExportIsOff(t *testing.T) {
-	// With export off the global meter provider is a no-op: sync records into it
-	// and works as before.
-	srv := testkit.NewServer(t, testkit.WithMeterProvider(noop.NewMeterProvider()))
+	// With export off no SDK meter provider is installed, so the default one,
+	// otel.GetMeterProvider(), is a no-op: sync records into it and works as before.
+	if mp, ok := otel.GetMeterProvider().(*sdkmetric.MeterProvider); ok {
+		t.Fatalf("an SDK meter provider %v is installed", mp)
+	}
+	srv := testkit.NewServer(t)
 	ana := srv.As(testkit.Ana)
 	createList(t, ana, groceriesID, "Groceries")
 
