@@ -27,7 +27,7 @@ make down    # stop and delete the local database volume
 
 | Task | Command |
 | --- | --- |
-| Tests, including Seam 1 (HTTP API against a real Postgres via testcontainers, needs Docker) | `make test` |
+| Tests, including Seam 1 (HTTP API against a real Postgres via testcontainers, needs Docker; `testkit.NewDatabase` gives pool-level tests their own migrated database) | `make test` |
 | Lint (golangci-lint) | `make lint` |
 | Known vulnerabilities (govulncheck) | `make vuln` |
 | Regenerate server code from `api/openapi.yaml` | `make generate` |
