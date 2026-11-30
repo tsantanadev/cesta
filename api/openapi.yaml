@@ -205,6 +205,81 @@ paths:
           $ref: "#/components/responses/Conflict"
         "429":
           $ref: "#/components/responses/RateLimited"
+  /api/lists/{listId}/members:
+    parameters:
+      - $ref: "#/components/parameters/ListId"
+    get:
+      operationId: listMembers
+      summary: Members of a List
+      description: >-
+        Active Members of the List, with the Owner first and Editors in the order they
+        joined, plus the configured Member limit. Any active Member of the List can read
+        this.
+      responses:
+        "200":
+          description: The List's active Members
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListMembersResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  /api/lists/{listId}/members/{userId}:
+    parameters:
+      - $ref: "#/components/parameters/ListId"
+      - $ref: "#/components/parameters/UserId"
+    delete:
+      operationId: removeMember
+      summary: Remove an Editor from a List (Owner only)
+      description: >-
+        Ends the target Editor's membership on the List. The Owner cannot be removed
+        (cannot_remove_owner). If the target is not an active Member of the List,
+        member_not_found is returned.
+      responses:
+        "204":
+          description: The Editor was removed
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  /api/lists/{listId}/leave:
+    parameters:
+      - $ref: "#/components/parameters/ListId"
+    post:
+      operationId: leaveList
+      summary: Leave a List (Editor only)
+      description: >-
+        Ends the signed-in Editor's membership on the List. The Owner cannot leave
+        (owner_cannot_leave); they can only delete the List.
+      responses:
+        "204":
+          description: The Editor left the List
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/lists/{listId}/share-link:
     parameters:
       - $ref: "#/components/parameters/ListId"
@@ -450,6 +525,14 @@ components:
       schema:
         type: string
         format: uuid
+    UserId:
+      name: userId
+      in: path
+      required: true
+      description: The User's internal ID.
+      schema:
+        type: string
+        format: uuid
   securitySchemes:
     firebaseIdToken:
       type: http
@@ -529,6 +612,10 @@ components:
             - share_link_replaced
             - share_link_expired
             - list_full
+            - not_a_member
+            - owner_cannot_leave
+            - cannot_remove_owner
+            - member_not_found
             - internal
         message:
           type: string
@@ -598,10 +685,37 @@ components:
     Role:
       type: string
       enum: [owner, editor]
-      description: The signed-in User's Role on the List.
+      description: A Member's Role on the List.
+    MemberSummary:
+      type: object
+      required: [id, displayName, role, joinedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        displayName:
+          type: string
+        role:
+          $ref: "#/components/schemas/Role"
+        joinedAt:
+          type: string
+          format: date-time
+    ListMembersResponse:
+      type: object
+      required: [members, maxMembers]
+      properties:
+        members:
+          type: array
+          description: Active Members of the List, Owner first and then Editors by joinedAt ascending.
+          items:
+            $ref: "#/components/schemas/MemberSummary"
+        maxMembers:
+          type: integer
+          minimum: 1
+          description: The configured maximum number of Members a List can have, including the Owner.
     ListSummary:
       type: object
-      required: [id, name, role, uncheckedItemCount, memberCount, createdAt]
+      required: [id, name, role, uncheckedItemCount, memberCount, members, createdAt]
       properties:
         id:
           type: string
@@ -618,6 +732,11 @@ components:
           type: integer
           minimum: 1
           description: Members of the List, including the Owner.
+        members:
+          type: array
+          description: Active Members of the List, Owner first and then Editors by joinedAt ascending.
+          items:
+            $ref: "#/components/schemas/MemberSummary"
         createdAt:
           type: string
           format: date-time
@@ -662,6 +781,9 @@ components:
           format: uuid
         displayName:
           type: string
+        formerMember:
+          type: boolean
+          description: True when this User is no longer an active Member of the List; displayName is empty.
     ShareLink:
       type: object
       required: [url, createdAt, expiresAt]
@@ -845,6 +967,9 @@ components:
               format: uuid
             displayName:
               type: string
+            formerMember:
+              type: boolean
+              description: True when this User is no longer an active Member of the List; displayName is empty.
         updatedAt:
           type: string
           format: date-time
@@ -896,6 +1021,12 @@ components:
           type: string
           format: uuid
           description: Present when type is item.
+        reason:
+          type: string
+          enum: [deleted, removed, left]
+          description: >-
+            Present when type is list: why the User can no longer see the List (deleted by
+            the Owner, removed by the Owner, or left by the User).
     PullResponse:
       type: object
       required: [items, history, tombstones, cursor, hasMore]
