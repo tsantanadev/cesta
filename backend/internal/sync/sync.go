@@ -24,6 +24,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/google/uuid"
@@ -51,6 +52,15 @@ const (
 	// ItemClear clears a Checked Item from its List into Item history.
 	ItemClear MutationType = "item_clear"
 )
+
+// mutationTypes are the mutation types the Service applies. The metrics label
+// any other type "unknown".
+var mutationTypes = []MutationType{ItemCreate, ItemUpdate, ItemDelete, ItemClear}
+
+// known reports whether t is a mutation type the Service applies.
+func (t MutationType) known() bool {
+	return slices.Contains(mutationTypes, t)
+}
 
 // Mutation is one change from a device's outbox.
 type Mutation struct {
@@ -108,7 +118,7 @@ type Service struct {
 }
 
 // NewService returns a Service backed by db that records its metrics with mp.
-// Pass otel.GetMeterProvider(): when export is off it is a no-op.
+// It fails only if mp cannot create the sync metric instruments.
 func NewService(
 	db *pgxpool.Pool, c clock.Clock, ls *lists.Service, members *membership.Service, users *identity.Service,
 	mp metric.MeterProvider,
@@ -140,15 +150,18 @@ func (s *Service) Push(ctx context.Context, userID uuid.UUID, ms []Mutation) ([]
 		}
 		out = append(out, r)
 	}
-	s.metrics.pushed(ctx, len(ms))
+	// Only a push that completes records its size: one that fails partway is
+	// already a 5xx in the HTTP metrics.
+	s.metrics.batchSize.Record(ctx, int64(len(ms)))
 	return out, nil
 }
 
-// pushOne applies m once: a retry returns the stored result unchanged. It
-// records m in the metrics once its transaction commits.
+// pushOne applies m once: a retry returns the stored result unchanged.
 func (s *Service) pushOne(ctx context.Context, userID uuid.UUID, m Mutation) (Result, error) {
 	var res Result
-	var record func() // records m in the metrics
+	// recordMetrics records m's outcome once its transaction commits, so a
+	// rolled-back mutation is never counted.
+	var recordMetrics func()
 	err := pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
 		// Serialize concurrent retries of the same mutation.
 		if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock(hashtextextended('sync:mutation:' || $1 || ':' || $2, 0))",
@@ -158,7 +171,7 @@ func (s *Service) pushOne(ctx context.Context, userID uuid.UUID, m Mutation) (Re
 		stored, found, err := storedResult(ctx, tx, userID, m.ID)
 		if err != nil || found {
 			res = stored
-			record = func() { s.metrics.replayed(ctx, m) }
+			recordMetrics = func() { s.metrics.recordReplay(ctx, m.Type) }
 			return err
 		}
 		now := s.clock.Now()
@@ -175,13 +188,16 @@ func (s *Service) pushOne(ctx context.Context, userID uuid.UUID, m Mutation) (Re
 			INSERT INTO sync_mutations (user_id, id, applied, reason_code, reason, reason_limit, received_at, client_timestamp)
 			VALUES ($1, $2, $3, NULLIF($4, ''), NULLIF($5, ''), $6, $7, $8)`,
 			userID, m.ID, res.Applied, string(res.Reason), res.Message, limit, now, clientTimestamp(m.ClientTimestamp))
-		record = func() { s.metrics.received(ctx, m, res, now) }
+		recordMetrics = func() {
+			s.metrics.recordOutcome(ctx, m.Type, res)
+			s.metrics.recordDelay(ctx, m, now)
+		}
 		return err
 	})
 	if err != nil {
 		return Result{}, fmt.Errorf("sync: push: %w", err)
 	}
-	record()
+	recordMetrics()
 	return res, nil
 }
 
@@ -218,43 +234,25 @@ func clientTimestamp(t time.Time) *time.Time {
 	return &t
 }
 
-// applier makes one type of mutation's change inside tx through package lists,
-// or returns why it can't.
-type applier func(s *Service, ctx context.Context, tx pgx.Tx, userID uuid.UUID, m Mutation, now time.Time) (Result, error)
-
-// appliers are the mutation types the Service knows, each with its applier.
-// The metrics label any other type "unknown".
-var appliers = map[MutationType]applier{
-	ItemCreate: func(s *Service, ctx context.Context, tx pgx.Tx, userID uuid.UUID, m Mutation, now time.Time) (Result, error) {
+// apply makes m's change inside tx through package lists, or returns why it can't.
+func (s *Service) apply(ctx context.Context, tx pgx.Tx, userID uuid.UUID, m Mutation, now time.Time) (Result, error) {
+	var err error
+	switch m.Type {
+	case ItemCreate:
 		if m.ListID == uuid.Nil {
 			return rejected(ReasonInvalidRequest, "listId is required to create an Item"), nil
 		}
-		return result(s.lists.CreateItem(ctx, tx, userID, m.ListID, m.EntityID, m.Fields, now))
-	},
-	ItemUpdate: func(s *Service, ctx context.Context, tx pgx.Tx, userID uuid.UUID, m Mutation, now time.Time) (Result, error) {
-		return result(s.lists.UpdateItem(ctx, tx, userID, m.EntityID, m.Fields, now))
-	},
-	ItemDelete: func(s *Service, ctx context.Context, tx pgx.Tx, userID uuid.UUID, m Mutation, now time.Time) (Result, error) {
-		return result(s.lists.RemoveItem(ctx, tx, userID, m.EntityID, now))
-	},
-	ItemClear: func(s *Service, ctx context.Context, tx pgx.Tx, userID uuid.UUID, m Mutation, now time.Time) (Result, error) {
-		return result(s.lists.ClearItem(ctx, tx, userID, m.EntityID, now))
-	},
-}
-
-// known reports whether t is a mutation type the Service applies.
-func (t MutationType) known() bool {
-	_, ok := appliers[t]
-	return ok
-}
-
-// apply makes m's change inside tx through package lists, or returns why it can't.
-func (s *Service) apply(ctx context.Context, tx pgx.Tx, userID uuid.UUID, m Mutation, now time.Time) (Result, error) {
-	do, ok := appliers[m.Type]
-	if !ok {
+		err = s.lists.CreateItem(ctx, tx, userID, m.ListID, m.EntityID, m.Fields, now)
+	case ItemUpdate:
+		err = s.lists.UpdateItem(ctx, tx, userID, m.EntityID, m.Fields, now)
+	case ItemDelete:
+		err = s.lists.RemoveItem(ctx, tx, userID, m.EntityID, now)
+	case ItemClear:
+		err = s.lists.ClearItem(ctx, tx, userID, m.EntityID, now)
+	default:
 		return rejected(ReasonInvalidRequest, fmt.Sprintf("unknown mutation type %q", m.Type)), nil
 	}
-	return do(s, ctx, tx, userID, m, now)
+	return result(err)
 }
 
 // result turns what package lists answered into a Result: a rejection for a

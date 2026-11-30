@@ -1,7 +1,6 @@
 package api_test
 
 import (
-	"context"
 	"maps"
 	"net/http"
 	"slices"
@@ -11,37 +10,28 @@ import (
 
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/metric/noop"
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 
 	"github.com/tsantanadev/cesta/backend/internal/testkit"
+	"github.com/tsantanadev/cesta/backend/internal/testkit/metrictest"
 )
 
-// meteredServer starts a backend whose sync metrics are read by the returned reader.
-func meteredServer(t *testing.T, opts ...testkit.Option) (*testkit.Server, *sdkmetric.ManualReader) {
+// meteredServer starts a backend whose metrics are read by the returned reader.
+func meteredServer(t *testing.T, opts ...testkit.Option) (*testkit.Server, *metrictest.Reader) {
 	t.Helper()
-	reader := sdkmetric.NewManualReader()
-	mp := sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader))
-	// t.Context() is already canceled when cleanups run.
-	t.Cleanup(func() { _ = mp.Shutdown(context.WithoutCancel(t.Context())) })
-	return testkit.NewServer(t, append(opts, testkit.WithMeterProvider(mp))...), reader
+	reader := metrictest.NewReader(t)
+	return testkit.NewServer(t, append(opts, testkit.WithMeterProvider(reader.Provider))...), reader
 }
 
 // syncMetrics collects the cesta.sync.* metrics by name.
-func syncMetrics(t *testing.T, reader *sdkmetric.ManualReader) map[string]metricdata.Aggregation {
+func syncMetrics(t *testing.T, reader *metrictest.Reader) map[string]metricdata.Aggregation {
 	t.Helper()
-	var rm metricdata.ResourceMetrics
-	if err := reader.Collect(t.Context(), &rm); err != nil {
-		t.Fatalf("collect: %v", err)
-	}
-	out := map[string]metricdata.Aggregation{}
-	for _, sm := range rm.ScopeMetrics {
-		for _, m := range sm.Metrics {
-			if strings.HasPrefix(m.Name, "cesta.sync.") {
-				out[m.Name] = m.Data
-			}
-		}
-	}
+	out := reader.Collect(t)
+	maps.DeleteFunc(out, func(name string, _ metricdata.Aggregation) bool {
+		return !strings.HasPrefix(name, "cesta.sync.")
+	})
 	return out
 }
 
@@ -56,7 +46,7 @@ func attrs(set attribute.Set) string {
 }
 
 // mutationCounts returns cesta.sync.mutations keyed by its attributes.
-func mutationCounts(t *testing.T, reader *sdkmetric.ManualReader) map[string]int64 {
+func mutationCounts(t *testing.T, reader *metrictest.Reader) map[string]int64 {
 	t.Helper()
 	out := map[string]int64{}
 	data, ok := syncMetrics(t, reader)["cesta.sync.mutations"]
@@ -196,10 +186,14 @@ func TestARetriedMutationIsCountedOnlyAsReplayed(t *testing.T) {
 		"outcome=replayed,type=item_create":                       2,
 		"outcome=replayed,type=item_update":                       1,
 	})
+	// The add's delay was recorded when it was first received, not on its replays.
+	if dp := histogram[float64](t, reader, "cesta.sync.mutation.delay")["type=item_create"]; dp.Count != 1 {
+		t.Fatalf("item_create delay count = %d, want 1: replays record no delay", dp.Count)
+	}
 }
 
 // histogram returns metric name as a histogram of N, keyed by its data points' attributes.
-func histogram[N int64 | float64](t *testing.T, reader *sdkmetric.ManualReader, name string) map[string]metricdata.HistogramDataPoint[N] {
+func histogram[N int64 | float64](t *testing.T, reader *metrictest.Reader, name string) map[string]metricdata.HistogramDataPoint[N] {
 	t.Helper()
 	data, ok := syncMetrics(t, reader)[name]
 	if !ok {
@@ -349,6 +343,21 @@ func attributeSets(data metricdata.Aggregation) []attribute.Set {
 		}
 	}
 	return out
+}
+
+func TestSyncMetricsRecordWithTheGlobalMeterProviderByDefault(t *testing.T) {
+	// Export on installs an SDK meter provider globally (telemetry.Setup) before
+	// the backend starts; this stands in for it.
+	reader := metrictest.NewReader(t)
+	otel.SetMeterProvider(reader.Provider)
+	t.Cleanup(func() { otel.SetMeterProvider(noop.NewMeterProvider()) })
+	srv := testkit.NewServer(t)
+	ana := srv.As(testkit.Ana)
+	createList(t, ana, groceriesID, "Groceries")
+
+	pushOK(t, ana, createItem(groceriesID, milkID, `{"name": "Milk"}`))
+
+	requireCounts(t, mutationCounts(t, reader), map[string]int64{"outcome=applied,type=item_create": 1})
 }
 
 func TestSyncMetricsAreANoOpWhenExportIsOff(t *testing.T) {
