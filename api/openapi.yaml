@@ -69,6 +69,23 @@ paths:
           $ref: "#/components/responses/Unauthenticated"
         "429":
           $ref: "#/components/responses/RateLimited"
+    delete:
+      operationId: deleteMe
+      summary: Delete the signed-in User and their owned Lists
+      description: >-
+        Permanently deletes the signed-in User, their personal data, and every List they
+        own (for all Members). Items and Item history the User added, checked or cleared
+        on Lists owned by other Users stay on those Lists attributed to a former Member
+        with no display name.
+      responses:
+        "204":
+          description: The User and their owned Lists have been deleted
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "500":
+          $ref: "#/components/responses/InternalError"
   /api/lists:
     get:
       operationId: listLists
@@ -584,6 +601,12 @@ components:
         application/json:
           schema:
             $ref: "#/components/schemas/ApiError"
+    InternalError:
+      description: An unexpected server error occurred
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ApiError"
   schemas:
     ApiError:
       type: object
@@ -1023,10 +1046,11 @@ components:
           description: Present when type is item.
         reason:
           type: string
-          enum: [deleted, removed, left]
+          enum: [deleted, deleted_by_owner, removed, left]
           description: >-
-            Present when type is list: why the User can no longer see the List (deleted by
-            the Owner, removed by the Owner, or left by the User).
+            Present when type is list: why the User can no longer see the List (deleted
+            by the User as Owner, deleted by the List's Owner for an Editor, removed by
+            the Owner, or left by the User).
     PullResponse:
       type: object
       required: [items, history, tombstones, cursor, hasMore]

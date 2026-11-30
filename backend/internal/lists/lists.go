@@ -324,14 +324,20 @@ func (s *Service) requireRoomFor(ctx context.Context, tx pgx.Tx, owner uuid.UUID
 }
 
 // Purge removes for good every List deleted at least RestoreWindow before now,
-// with its memberships, and returns how many it removed. Reads already treat
+// with its memberships, as well as deleted_list_tombstones older than
+// RestoreWindow, and returns how many Lists it removed. Reads already treat
 // such Lists as gone, so how long after the window the purge runs doesn't show.
 func (s *Service) Purge(ctx context.Context, now time.Time) (int, error) {
 	var n int
+	cutoff := now.Add(-RestoreWindow)
 	err := pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
 		tag, err := tx.Exec(ctx,
-			"DELETE FROM lists WHERE deleted_at IS NOT NULL AND deleted_at <= $1", now.Add(-RestoreWindow))
+			"DELETE FROM lists WHERE deleted_at IS NOT NULL AND deleted_at <= $1", cutoff)
 		if err != nil {
+			return wrap("purge", err)
+		}
+		if _, err := tx.Exec(ctx,
+			"DELETE FROM deleted_list_tombstones WHERE deleted_at <= $1", cutoff); err != nil {
 			return wrap("purge", err)
 		}
 		n = int(tag.RowsAffected())
@@ -569,6 +575,126 @@ func (s *Service) Leave(ctx context.Context, userID, listID uuid.UUID) error {
 		})
 	})
 	return wrap("leave", err)
+}
+
+// PrepareUserDeletionIn runs inside the User-deletion transaction before
+// deleting the users row. It locks all relevant Lists in deterministic id
+// order, locks active Editors on live owned Lists plus Items and Item history
+// mentioning userID on other Owners' Lists, then takes changeseq.Next last to:
+//   - record deleted_list_tombstones for active Editors of live owned Lists, and
+//   - renumber Items and Item history on other Owners' Lists so surviving
+//     Members pull userID as a former Member on incremental syncs.
+func (s *Service) PrepareUserDeletionIn(ctx context.Context, tx pgx.Tx, userID uuid.UUID, now time.Time) error {
+	if err := lockOwner(ctx, tx, userID); err != nil {
+		return wrap("prepare user deletion", err)
+	}
+	rows, err := tx.Query(ctx, `
+		SELECT id, owner_id, deleted_at
+		FROM lists
+		WHERE id IN (
+			SELECT id FROM lists WHERE owner_id = $1
+			UNION
+			SELECT list_id FROM list_members WHERE user_id = $1
+			UNION
+			SELECT list_id FROM items WHERE deleted_at IS NULL AND (added_by = $1 OR checked_by = $1)
+			UNION
+			SELECT list_id FROM item_history WHERE cleared_by = $1
+		)
+		ORDER BY id
+		FOR UPDATE`, userID)
+	if err != nil {
+		return wrap("prepare user deletion", err)
+	}
+	type lockedList struct {
+		id        uuid.UUID
+		ownerID   uuid.UUID
+		deletedAt *time.Time
+	}
+	locked, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (lockedList, error) {
+		var l lockedList
+		err := row.Scan(&l.id, &l.ownerID, &l.deletedAt)
+		return l, err
+	})
+	if err != nil {
+		return wrap("prepare user deletion", err)
+	}
+	var liveOwnedIDs, otherListIDs []uuid.UUID
+	for _, l := range locked {
+		if l.ownerID == userID {
+			if l.deletedAt == nil {
+				liveOwnedIDs = append(liveOwnedIDs, l.id)
+			}
+		} else {
+			otherListIDs = append(otherListIDs, l.id)
+		}
+	}
+	editors, err := s.members.LockActiveEditorsIn(ctx, tx, liveOwnedIDs, userID)
+	if err != nil {
+		return wrap("prepare user deletion", err)
+	}
+	var hasItems, hasHistory bool
+	if len(otherListIDs) > 0 {
+		tag, err := tx.Exec(ctx, `
+			SELECT 1 FROM items
+			WHERE list_id = ANY($1) AND deleted_at IS NULL AND (added_by = $2 OR checked_by = $2)
+			ORDER BY id
+			FOR UPDATE`, otherListIDs, userID)
+		if err != nil {
+			return wrap("prepare user deletion", err)
+		}
+		hasItems = tag.RowsAffected() > 0
+
+		tag, err = tx.Exec(ctx, `
+			SELECT 1 FROM item_history
+			WHERE list_id = ANY($1) AND cleared_by = $2
+			ORDER BY item_id
+			FOR UPDATE`, otherListIDs, userID)
+		if err != nil {
+			return wrap("prepare user deletion", err)
+		}
+		hasHistory = tag.RowsAffected() > 0
+	}
+	if len(editors) == 0 && !hasItems && !hasHistory {
+		return nil
+	}
+	seq, err := changeseq.Next(ctx, tx)
+	if err != nil {
+		return wrap("prepare user deletion", err)
+	}
+	if len(editors) > 0 {
+		tombstoneListIDs := make([]uuid.UUID, len(editors))
+		tombstoneUserIDs := make([]uuid.UUID, len(editors))
+		for i, e := range editors {
+			tombstoneListIDs[i] = e.ListID
+			tombstoneUserIDs[i] = e.UserID
+		}
+		if _, err := tx.Exec(ctx, `
+			INSERT INTO deleted_list_tombstones (list_id, user_id, seq, deleted_at)
+			SELECT e.list_id, e.user_id, $3, $4
+			FROM unnest($1::uuid[], $2::uuid[]) AS e(list_id, user_id)
+			ON CONFLICT (list_id, user_id) DO UPDATE
+			SET seq = EXCLUDED.seq, deleted_at = EXCLUDED.deleted_at`,
+			tombstoneListIDs, tombstoneUserIDs, seq, now); err != nil {
+			return wrap("prepare user deletion", err)
+		}
+	}
+	if hasItems {
+		if _, err := tx.Exec(ctx, `
+			UPDATE items SET seq = $3
+			WHERE list_id = ANY($1) AND deleted_at IS NULL AND (added_by = $2 OR checked_by = $2)`,
+			otherListIDs, userID, seq); err != nil {
+			return wrap("prepare user deletion", err)
+		}
+	}
+	if hasHistory {
+		if _, err := tx.Exec(ctx, `
+			UPDATE item_history SET seq = $3
+			WHERE list_id = ANY($1) AND cleared_by = $2`,
+			otherListIDs, userID, seq); err != nil {
+			return wrap("prepare user deletion", err)
+		}
+	}
+	return nil
 }
 
 // listError is the type of this package's sentinel errors, so wrap can pass
