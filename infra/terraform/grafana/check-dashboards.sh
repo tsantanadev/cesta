@@ -3,7 +3,6 @@
 #   ./check-dashboards.sh [file.json ...]    (default: dashboards/*.json)
 # Prints one line per problem and exits 1 if any file has one.
 set -euo pipefail
-cd "$(dirname "$0")"
 
 if ! command -v jq >/dev/null; then
   echo "check-dashboards.sh: jq is required but not installed"
@@ -11,6 +10,7 @@ if ! command -v jq >/dev/null; then
 fi
 
 if (($# == 0)); then
+  cd "$(dirname "$0")"
   shopt -s nullglob
   set -- dashboards/*.json
   shopt -u nullglob

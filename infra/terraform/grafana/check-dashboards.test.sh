@@ -85,6 +85,12 @@ expect_failure "jq runtime error" "$tmp/templating-string.json: check failed: " 
 path_override=$tmp/bin expect_failure "jq not installed" "jq is required" testdata/good.json
 expect_failure "path with | and &" "$tmp/a|b&c/bad-numeric-id.json: top-level id must be null" "$tmp/a|b&c/bad-numeric-id.json"
 checker=$tmp/empty/check-dashboards.sh expect_failure "no dashboards" "no dashboards found"
+# A relative path resolves against the caller's directory, not the script's.
+cp testdata/bad-numeric-id.json "$tmp/empty/rel.json"
+here=$PWD
+cd "$tmp/empty"
+checker=$here/check-dashboards.sh expect_failure "relative path from another directory" "rel.json: top-level id must be null" rel.json
+cd "$here"
 
 if out=$(./check-dashboards.sh 2>&1); then
   echo "ok   dashboards/*.json pass"
