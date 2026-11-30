@@ -3,11 +3,13 @@ package api_test
 import (
 	"context"
 	"net/http"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
 
 	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/metric/noop"
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 
@@ -263,4 +265,109 @@ func TestEachMutationRecordsHowLongItWaitedOnTheDevice(t *testing.T) {
 	requireObserved(t, "item_create delay", delay["type=item_create"], 24*60*60)
 	requireObserved(t, "item_update delay (clamped)", delay["type=item_update"], 0)
 	requireObserved(t, "item_delete delay", delay["type=item_delete"], 30)
+}
+
+func TestEachPullRecordsHowManyChangesItReturnedAndWhetherMoreRemain(t *testing.T) {
+	srv, reader := meteredServer(t)
+	ana := srv.As(testkit.Ana)
+	createList(t, ana, groceriesID, "Groceries")
+	pushOK(t, ana,
+		createItem(groceriesID, milkID, `{"name": "Milk"}`),
+		createItem(groceriesID, breadID, `{"name": "Bread", "checked": true}`))
+	pushOK(t, ana, clearItem(breadID)) // a tombstone and a history entry
+
+	first := pullPage(t, ana, "", 2)
+	rest := pullPage(t, ana, first.Cursor, 2)
+	pullPage(t, ana, rest.Cursor, 2)
+
+	if !first.HasMore || rest.HasMore {
+		t.Fatalf("hasMore = %v then %v, want true then false", first.HasMore, rest.HasMore)
+	}
+	changes := histogram[int64](t, reader, "cesta.sync.pull.changes")
+	if len(changes) != 2 {
+		t.Fatalf("cesta.sync.pull.changes points = %v, want has_more true and false", changes)
+	}
+	requireObserved(t, "pulls with more", changes["has_more=true"], 2)
+	requireObserved(t, "pulls without more", changes["has_more=false"], 1, 0)
+}
+
+// allowedSyncAttributes are every attribute a sync metric may carry, with every
+// value it may take (the cardinality rule): never an ID or personal data.
+var allowedSyncAttributes = map[string][]string{
+	"type":    {"item_create", "item_update", "item_delete", "item_clear", "unknown"},
+	"outcome": {"applied", "rejected", "replayed"},
+	"reason": {
+		"invalid_request", "invalid_item", "item_not_found", "item_deleted", "item_not_checked",
+		"list_not_found", "list_deleted", "not_a_member", "limit_exceeded",
+	},
+	"has_more": {"true", "false"},
+}
+
+func TestSyncMetricsCarryOnlyAttributesFromFixedSets(t *testing.T) {
+	srv, reader := meteredServer(t)
+	ana := srv.As(testkit.Ana)
+	createList(t, ana, groceriesID, "Groceries")
+	add := createItem(groceriesID, milkID, `{"name": "Milk", "note": "ana@example.com"}`)
+	add.id = "0190a3b4-7c5d-7e6f-8a9b-00000000a004"
+	push(t, ana, add, updateItem(breadID, `{"name": "Rye"}`))
+	push(t, ana, add)
+	pullPage(t, ana, "", 1)
+
+	var rm metricdata.ResourceMetrics
+	if err := reader.Collect(t.Context(), &rm); err != nil {
+		t.Fatalf("collect: %v", err)
+	}
+	seen := 0
+	for _, sm := range rm.ScopeMetrics {
+		for _, m := range sm.Metrics {
+			if !strings.HasPrefix(m.Name, "cesta.sync.") {
+				continue
+			}
+			seen++
+			for _, set := range attributeSets(m.Data) {
+				for _, kv := range set.ToSlice() {
+					if !slices.Contains(allowedSyncAttributes[string(kv.Key)], kv.Value.String()) {
+						t.Errorf("%s carries %s=%q, outside the fixed sets", m.Name, kv.Key, kv.Value.String())
+					}
+				}
+			}
+		}
+	}
+	if seen != 4 {
+		t.Fatalf("saw %d sync metrics, want all 4", seen)
+	}
+}
+
+// attributeSets returns the attributes of every data point in data.
+func attributeSets(data metricdata.Aggregation) []attribute.Set {
+	var out []attribute.Set
+	switch d := data.(type) {
+	case metricdata.Sum[int64]:
+		for _, dp := range d.DataPoints {
+			out = append(out, dp.Attributes)
+		}
+	case metricdata.Histogram[int64]:
+		for _, dp := range d.DataPoints {
+			out = append(out, dp.Attributes)
+		}
+	case metricdata.Histogram[float64]:
+		for _, dp := range d.DataPoints {
+			out = append(out, dp.Attributes)
+		}
+	}
+	return out
+}
+
+func TestSyncMetricsAreANoOpWhenExportIsOff(t *testing.T) {
+	// With export off the global meter provider is a no-op: sync records into it
+	// and works as before.
+	srv := testkit.NewServer(t, testkit.WithMeterProvider(noop.NewMeterProvider()))
+	ana := srv.As(testkit.Ana)
+	createList(t, ana, groceriesID, "Groceries")
+
+	pushOK(t, ana, createItem(groceriesID, milkID, `{"name": "Milk"}`))
+
+	if p := pullAll(t, ana, ""); len(p.Items) != 1 {
+		t.Fatalf("pulled Items = %+v, want Milk", p.Items)
+	}
 }

@@ -15,6 +15,7 @@ const (
 	metricMutations = "cesta.sync.mutations"
 	metricBatchSize = "cesta.sync.push.batch_size"
 	metricDelay     = "cesta.sync.mutation.delay"
+	metricPulled    = "cesta.sync.pull.changes"
 )
 
 // delayBuckets span a device that was online (seconds) to one offline for
@@ -34,6 +35,7 @@ type metrics struct {
 	mutations metric.Int64Counter
 	batchSize metric.Int64Histogram
 	delay     metric.Float64Histogram
+	pulled    metric.Int64Histogram
 }
 
 // newMetrics creates the sync instruments with mp. An instrument it cannot
@@ -41,7 +43,7 @@ type metrics struct {
 func newMetrics(mp metric.MeterProvider) metrics {
 	m := mp.Meter("github.com/tsantanadev/cesta/backend/internal/sync")
 	var out metrics
-	var errMutations, errBatch, errDelay error
+	var errMutations, errBatch, errDelay, errPulled error
 	out.mutations, errMutations = m.Int64Counter(metricMutations,
 		metric.WithUnit("{mutation}"),
 		metric.WithDescription("Pushed mutations, by type and outcome (and reason, for a rejection)."))
@@ -53,7 +55,11 @@ func newMetrics(mp metric.MeterProvider) metrics {
 		metric.WithUnit("s"),
 		metric.WithDescription("How long a mutation waited on its device: server receipt minus client timestamp, at least 0."),
 		metric.WithExplicitBucketBoundaries(delayBuckets...))
-	if err := errors.Join(errMutations, errBatch, errDelay); err != nil {
+	out.pulled, errPulled = m.Int64Histogram(metricPulled,
+		metric.WithUnit("{change}"),
+		metric.WithDescription("Changes (Items, history entries and tombstones) returned by one pull, by has_more."),
+		metric.WithExplicitBucketBoundaries(0, 1, 5, 10, 50, 100, 250, DefaultPullLimit, MaxPullLimit))
+	if err := errors.Join(errMutations, errBatch, errDelay, errPulled); err != nil {
 		otel.Handle(err)
 	}
 	return out
@@ -62,6 +68,12 @@ func newMetrics(mp metric.MeterProvider) metrics {
 // push records a push of n mutations.
 func (m metrics) push(ctx context.Context, n int) {
 	m.batchSize.Record(ctx, int64(n))
+}
+
+// pull records a pull that returned ch.
+func (m metrics) pull(ctx context.Context, ch Changes) {
+	n := len(ch.Items) + len(ch.History) + len(ch.Tombstones)
+	m.pulled.Record(ctx, int64(n), metric.WithAttributes(attribute.Bool("has_more", ch.HasMore)))
 }
 
 // mutation records one pushed mutation m: the first result res, received at

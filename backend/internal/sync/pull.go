@@ -191,6 +191,7 @@ func (s *Service) Pull(ctx context.Context, userID uuid.UUID, cursorText string,
 	if err != nil {
 		return Changes{}, fmt.Errorf("sync: pull: %w", err)
 	}
+	s.metrics.pull(ctx, out)
 	return out, nil
 }
 
