@@ -7,6 +7,7 @@ import 'package:cesta/src/sync/outbox.dart';
 import 'package:cesta/src/ui/components.dart';
 import 'package:drift/drift.dart' show DatabaseConnection;
 import 'package:drift/native.dart';
+import 'package:flutter/services.dart' show MethodCall, MethodChannel, SystemChannels;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -55,7 +56,19 @@ class Harness {
     api = FakeApiClient(auth: auth);
     addTearDown(api.close);
     addTearDown(db.close);
+    // The system share sheet: what the app hands it is kept in [shared].
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(_shareSheet, (call) async {
+      final args = call.arguments as Map<Object?, Object?>;
+      shared.add((args['uri'] ?? args['text'])! as String);
+      return 'dev.fluttercommunity.plus/share/success';
+    });
+    addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(_shareSheet, null));
   }
+
+  static const _shareSheet = MethodChannel('dev.fluttercommunity.plus/share');
+
+  /// What the app handed the system share sheet, oldest first.
+  final shared = <String>[];
 
   final WidgetTester tester;
   final FakeAuthGateway auth;
@@ -111,6 +124,19 @@ class Harness {
   /// Starts signed in as a User with a confirmed display name.
   FakeIdentity signedIn({String email = 'ana@example.com', String displayName = 'Ana Souza'}) =>
       existingUser(email: email, password: 'irrelevant', displayName: displayName, signedIn: true);
+
+  /// Opens [url] in the running app, as the OS does when the User taps a
+  /// universal link or App Link to Cesta.
+  Future<void> openLink(String url) async {
+    await tester.binding.defaultBinaryMessenger.handlePlatformMessage(
+      SystemChannels.navigation.name,
+      SystemChannels.navigation.codec.encodeMethodCall(
+        MethodCall('pushRouteInformation', {'location': url, 'state': null}),
+      ),
+      (_) {},
+    );
+    await tester.pumpAndSettle();
+  }
 
   /// Creates a List named [name] from the Lists screen.
   Future<void> createList(String name) async {
@@ -309,6 +335,9 @@ class Harness {
         }
       })
       .then((h) => h!);
+
+  /// From a List's screen, opens Share list (06).
+  Future<void> openShareList() => tap(find.byTooltip('Share list'));
 
   /// The text in the field labelled [label].
   String textInField(String label) => fieldController(tester, label).text;

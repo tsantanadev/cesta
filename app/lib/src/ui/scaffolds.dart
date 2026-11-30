@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/services.dart' show SystemUiOverlayStyle;
 import 'package:material_ui/material_ui.dart';
 
+import 'bars.dart';
 import 'icons.dart';
 import 'platform.dart';
 import 'tokens.dart';
@@ -356,4 +357,30 @@ class CesPinnedLayout extends StatelessWidget {
       ),
     ),
   );
+}
+
+/// A screen opened over another with a close bar (Figma "06 Share list",
+/// "16 Share link landing"): [CesCloseBar] over a scrolling list of [children].
+class CesCloseScaffold extends StatelessWidget {
+  const CesCloseScaffold({super.key, required this.title, required this.onClose, required this.children});
+
+  final String title;
+  final VoidCallback onClose;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    final spacing = context.spacing;
+    return Scaffold(
+      body: SafeArea(
+        child: ListView(
+          padding: EdgeInsets.fromLTRB(spacing.md, 0, spacing.md, spacing.lg),
+          children: [
+            CesCloseBar(title: title, onClose: onClose),
+            ...children,
+          ],
+        ),
+      ),
+    );
+  }
 }

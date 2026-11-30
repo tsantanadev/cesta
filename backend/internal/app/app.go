@@ -21,6 +21,7 @@ import (
 	"github.com/tsantanadev/cesta/backend/internal/platform/clock"
 	"github.com/tsantanadev/cesta/backend/internal/platform/hosting"
 	"github.com/tsantanadev/cesta/backend/internal/platform/ratelimit"
+	"github.com/tsantanadev/cesta/backend/internal/sharing"
 	cestasync "github.com/tsantanadev/cesta/backend/internal/sync"
 )
 
@@ -45,6 +46,9 @@ type Deps struct {
 	// MaxItemsPerList is how many Items a List can hold. 0 means
 	// lists.DefaultMaxItemsPerList.
 	MaxItemsPerList int
+	// MaxMembersPerList is how many Members a List can have, including the Owner.
+	// 0 means membership.DefaultMaxPerList.
+	MaxMembersPerList int
 }
 
 // RateLimits are the per-client-IP and per-User request limits.
@@ -68,7 +72,7 @@ func Purge(ctx context.Context, d Deps) (int, error) {
 	if c == nil {
 		c = clock.System{}
 	}
-	return newLists(d, c, membership.NewService(d.DB)).Purge(ctx, c.Now())
+	return newLists(d, c, membership.NewService(d.DB, d.MaxMembersPerList)).Purge(ctx, c.Now())
 }
 
 // newLists builds the lists module, the same way for serving and for the purge.
@@ -87,7 +91,7 @@ func New(d Deps) http.Handler {
 	if limits == (RateLimits{}) {
 		limits = DefaultRateLimits
 	}
-	members := membership.NewService(d.DB)
+	members := membership.NewService(d.DB, d.MaxMembersPerList)
 	ls := newLists(d, c, members)
 	users := identity.NewService(d.DB, c, d.TokenVerifier, ratelimit.New(limits.PerUser, c))
 	api := &httpapi.Server{
@@ -95,6 +99,7 @@ func New(d Deps) http.Handler {
 		Logger:           d.Logger,
 		Identity:         users,
 		Lists:            ls,
+		Sharing:          sharing.NewService(d.PublicHost, d.DB, c, ls, members, users),
 		Sync:             cestasync.NewService(d.DB, c, ls, members, users),
 		PerIP:            ratelimit.New(limits.PerIP, c),
 		TrustedProxyHops: d.TrustedProxyHops,

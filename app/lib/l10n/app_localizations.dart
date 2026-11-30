@@ -1003,6 +1003,168 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'A list can hold up to {max} items. Clear checked items, or remove ones you no longer need, to make room.'**
   String itemLimitBodyClearChecked(int max);
+
+  /// Title of Share list (06), and the tooltip of its button on a List.
+  ///
+  /// In en, this message translates to:
+  /// **'Share list'**
+  String get shareTitle;
+
+  /// Heading over the Share QR code; list is the List's name.
+  ///
+  /// In en, this message translates to:
+  /// **'Scan to join {list}'**
+  String shareScanToJoin(String list);
+
+  /// Accessible label of the Share QR code.
+  ///
+  /// In en, this message translates to:
+  /// **'QR code to join {list}'**
+  String shareQrLabel(String list);
+
+  /// Under the Share QR code; date is the day the link expires, e.g. 3 December.
+  ///
+  /// In en, this message translates to:
+  /// **'Anyone who opens this link can add and check off items. The link stops working on {date}.'**
+  String shareLinkExplanation(String date);
+
+  /// Button that opens the system share sheet with the Share link.
+  ///
+  /// In en, this message translates to:
+  /// **'Share link'**
+  String get shareLinkButton;
+
+  /// Turns the List's Share link off, so nobody new can join with it.
+  ///
+  /// In en, this message translates to:
+  /// **'Turn off link'**
+  String get shareTurnOffLink;
+
+  /// Share list with no active link (06b); list is the List's name.
+  ///
+  /// In en, this message translates to:
+  /// **'Share {list}'**
+  String shareTurnOnTitle(String list);
+
+  /// Share list with no active link (06b).
+  ///
+  /// In en, this message translates to:
+  /// **'Turn on a link and send it to anyone you shop with. Whoever opens it can join and add and check off items. It works for 7 days, and you can turn it off at any time.'**
+  String get shareTurnOnExplanation;
+
+  /// Makes a Share link for the List (06b).
+  ///
+  /// In en, this message translates to:
+  /// **'Turn on link'**
+  String get shareTurnOnLink;
+
+  /// Share list when the active link was made on another phone (06c); date is when it expires.
+  ///
+  /// In en, this message translates to:
+  /// **'A link is on until {date}'**
+  String shareElsewhereTitle(String date);
+
+  /// Share list when the active link was made on another phone (06c).
+  ///
+  /// In en, this message translates to:
+  /// **'It was made on another phone, so it can\'t be shown here. To share from this phone, make a new link: the old one stops working.'**
+  String get shareElsewhereExplanation;
+
+  /// Makes a new Share link in place of one made on another phone (06c).
+  ///
+  /// In en, this message translates to:
+  /// **'Make a new link'**
+  String get shareMakeNewLink;
+
+  /// Heading over the Members on Share list.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 member} other{{count} members}}'**
+  String shareMemberCount(int count);
+
+  /// Top bar of the Share link landing (16).
+  ///
+  /// In en, this message translates to:
+  /// **'Join a list'**
+  String get shareLinkTitle;
+
+  /// Share link landing (16): owner is the List's Owner, list its name.
+  ///
+  /// In en, this message translates to:
+  /// **'{owner} shared {list} with you'**
+  String shareLinkHeading(String owner, String list);
+
+  /// Share link landing (16).
+  ///
+  /// In en, this message translates to:
+  /// **'Join to add and check off items with the people on this list.'**
+  String get shareLinkBody;
+
+  /// Makes the User an Editor of the List (16).
+  ///
+  /// In en, this message translates to:
+  /// **'Join'**
+  String get shareLinkJoin;
+
+  /// Leaves the Share link landing without joining (16).
+  ///
+  /// In en, this message translates to:
+  /// **'Not now'**
+  String get shareLinkNotNow;
+
+  /// Message after joining a List through a Share link.
+  ///
+  /// In en, this message translates to:
+  /// **'You joined {list}'**
+  String shareLinkJoined(String list);
+
+  /// Share link landing when the link stopped working (16b).
+  ///
+  /// In en, this message translates to:
+  /// **'This link doesn\'t work any more'**
+  String get shareLinkStoppedTitle;
+
+  /// 16b: the link is more than 7 days old.
+  ///
+  /// In en, this message translates to:
+  /// **'It expired 7 days after {owner} made it. Ask them for a new link to join {list}.'**
+  String shareLinkExpired(String owner, String list);
+
+  /// 16b: the Owner turned the link off.
+  ///
+  /// In en, this message translates to:
+  /// **'{owner} turned this link off. Ask them for a new one.'**
+  String shareLinkRevoked(String owner);
+
+  /// 16b: the Owner made a new link in place of this one.
+  ///
+  /// In en, this message translates to:
+  /// **'{owner} made a newer link. Ask them for it.'**
+  String shareLinkReplaced(String owner);
+
+  /// Joining a List with the most Members allowed.
+  ///
+  /// In en, this message translates to:
+  /// **'{list} already has {limit} members, the most a list can have.'**
+  String shareLinkListFull(String list, int limit);
+
+  /// 16b: the List the link is for was deleted.
+  ///
+  /// In en, this message translates to:
+  /// **'The owner deleted this list.'**
+  String get shareLinkListDeleted;
+
+  /// 16b: no List has this link.
+  ///
+  /// In en, this message translates to:
+  /// **'This link doesn\'t belong to any list. Check that you copied all of it.'**
+  String get shareLinkNotFound;
+
+  /// Leaves a stopped Share link for the Lists screen (16b).
+  ///
+  /// In en, this message translates to:
+  /// **'Go to your lists'**
+  String get shareGoToLists;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

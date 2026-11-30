@@ -1,3 +1,6 @@
 #include "Generated.xcconfig"
+// Universal links (Associated Domains, #41). A free Personal Team can't sign
+// them: Signing.xcconfig then sets CESTA_ENTITLEMENTS to nothing.
+CESTA_ENTITLEMENTS = Runner/Runner.entitlements
 // Your Apple team for signing device builds (git-ignored; app/tool/run-iphone.sh writes it).
 #include? "Signing.xcconfig"

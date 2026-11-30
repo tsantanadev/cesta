@@ -14,6 +14,16 @@ abstract final class Routes {
 
   /// Add items (05) for a List.
   static String addItems(String listId) => '/lists/$listId/add';
+
+  /// Share list (06) for a List.
+  static String shareList(String listId) => '/lists/$listId/share';
+
+  /// The landing a Share link opens (`https://cesta.tsantana.dev/join/<token>`).
+  static String shareLink(String token) => '/join/$token';
+
+  /// Whether [path] is one a link from outside the app opens, which is kept
+  /// through sign-in.
+  static bool isDeepLink(String path) => path.startsWith('/join/');
   static const changeDisplayName = '/me/name';
   static const serverStatus = '/server-status';
 }

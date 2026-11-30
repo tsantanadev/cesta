@@ -29,7 +29,7 @@ func (s *Server) AddEditor(t testing.TB, listID string, id auth.Identity) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	members := membership.NewService(s.deps.DB)
+	members := membership.NewService(s.deps.DB, s.deps.MaxMembersPerList)
 	err := pgx.BeginFunc(ctx, s.deps.DB, func(tx pgx.Tx) error {
 		return members.Grant(ctx, tx, uuid.MustParse(listID), me.ID, membership.Editor, s.Clock.Now())
 	})

@@ -679,6 +679,207 @@ class FakeApiClient implements ApiClient {
     }
   }
 
+  // ---- Share links --------------------------------------------------------
+
+  /// Every Share link the fake backend knows, in the order they were made.
+  final _shareLinks = <_FakeShareLink>[];
+  int _nextShareLinkToken = 1;
+
+  /// How many Members a List can have, like the server's 20.
+  static const maxMembersPerList = 20;
+
+  /// The deep link a Share link made by the fake backend carries.
+  static String shareLinkUrl(String token) => 'https://cesta.tsantana.dev/join/$token';
+
+  /// Makes a Share link to List [listId] behind the app's back (as if from
+  /// the Owner's other phone), turning off the previous one; returns its token.
+  String makeShareLink(String listId) => _makeShareLink(listId).token;
+
+  /// The Share link with [token] stops working: [reason] is why.
+  void stopShareLink(String token, ShareLinkStop reason) {
+    final link = _shareLinks.firstWhere((l) => l.token == token);
+    switch (reason) {
+      case ShareLinkStop.expired:
+        link.expiresAt = DateTime.now().toUtc().subtract(const Duration(minutes: 1));
+      case ShareLinkStop.turnedOff:
+        link.stopped = ApiErrorCode.shareLinkRevoked;
+      case ShareLinkStop.replaced:
+        link.stopped = ApiErrorCode.shareLinkReplaced;
+    }
+  }
+
+  /// Whether List [listId] has a Share link that works now.
+  bool hasActiveShareLink(String listId) => _activeShareLink(listId) != null;
+
+  _FakeShareLink? _activeShareLink(String listId) =>
+      _shareLinks.where((l) => l.listId == listId && l.stopped == null && l.works).lastOrNull;
+
+  _FakeShareLink _makeShareLink(String listId) {
+    for (final l in _shareLinks.where((l) => l.listId == listId && l.stopped == null)) {
+      l.stopped = ApiErrorCode.shareLinkReplaced;
+    }
+    final now = DateTime.now().toUtc();
+    final link = _FakeShareLink(
+      listId: listId,
+      token: 'share-token-${_nextShareLinkToken++}',
+      createdAt: now,
+      expiresAt: now.add(const Duration(days: 7)),
+    );
+    _shareLinks.add(link);
+    return link;
+  }
+
+  /// List [listId] when [uid] owns it and it isn't deleted; otherwise the
+  /// error the server answers with, as (status, error).
+  (_FakeList?, int, ApiError?) _ownerOfLive(String listId, String uid) {
+    final l = _visible(listId, uid);
+    if (l == null) return (null, 404, _error(ApiErrorCode.listNotFound));
+    if (l.ownerUid != uid) return (null, 403, _error(ApiErrorCode.notListOwner));
+    if (l.deletedAt != null) return (null, 409, _error(ApiErrorCode.listDeleted));
+    return (l, 200, null);
+  }
+
+  @override
+  Future<GetShareLinkResult> getShareLink({
+    Map<String, Object?> extra = const {},
+    CancelToken? cancelToken,
+    Options? options,
+    required String listId,
+  }) async {
+    _failIfOffline('/api/lists/$listId/share-link');
+    final identity = auth.current;
+    if (identity == null) return const GetShareLink401(_unauthenticated);
+    final (_, status, error) = _ownerOfLive(listId, identity.uid);
+    switch (status) {
+      case 404:
+        return GetShareLink404(error!);
+      case 403:
+        return GetShareLink403(error!);
+      case 409:
+        return GetShareLink409(error!);
+    }
+    final active = _activeShareLink(listId);
+    return GetShareLink200(ShareLinkState(active: active != null, expiresAt: active?.expiresAt));
+  }
+
+  @override
+  Future<CreateShareLinkResult> createShareLink({
+    Map<String, Object?> extra = const {},
+    CancelToken? cancelToken,
+    Options? options,
+    required String listId,
+  }) async {
+    _failIfOffline('/api/lists/$listId/share-link');
+    final identity = auth.current;
+    if (identity == null) return const CreateShareLink401(_unauthenticated);
+    final (_, status, error) = _ownerOfLive(listId, identity.uid);
+    switch (status) {
+      case 404:
+        return CreateShareLink404(error!);
+      case 403:
+        return CreateShareLink403(error!);
+      case 409:
+        return CreateShareLink409(error!);
+    }
+    final link = _makeShareLink(listId);
+    return CreateShareLink201(
+      ShareLink(url: shareLinkUrl(link.token), createdAt: link.createdAt, expiresAt: link.expiresAt),
+    );
+  }
+
+  @override
+  Future<RevokeShareLinkResult> revokeShareLink({
+    Map<String, Object?> extra = const {},
+    CancelToken? cancelToken,
+    Options? options,
+    required String listId,
+  }) async {
+    _failIfOffline('/api/lists/$listId/share-link');
+    final identity = auth.current;
+    if (identity == null) return const RevokeShareLink401(_unauthenticated);
+    final (_, status, error) = _ownerOfLive(listId, identity.uid);
+    switch (status) {
+      case 404:
+        return RevokeShareLink404(error!);
+      case 403:
+        return RevokeShareLink403(error!);
+      case 409:
+        return RevokeShareLink409(error!);
+    }
+    for (final l in _shareLinks.where((l) => l.listId == listId && l.stopped == null)) {
+      l.stopped = ApiErrorCode.shareLinkRevoked;
+    }
+    return const RevokeShareLink200(ShareLinkState(active: false));
+  }
+
+  /// The link with [token] and its List, or the error the server answers
+  /// with, as (status, error).
+  (_FakeShareLink?, _FakeList?, int, ApiError?) _openShareLink(String token) {
+    final link = _shareLinks.where((l) => l.token == token).firstOrNull;
+    final list = link == null ? null : _lists[link.listId];
+    if (link == null || list == null) return (null, null, 404, _error(ApiErrorCode.shareLinkNotFound));
+    if (list.deletedAt != null) {
+      if (!_restorable(list)) return (null, null, 404, _error(ApiErrorCode.shareLinkNotFound));
+      return (null, null, 409, _error(ApiErrorCode.listDeleted));
+    }
+    return (link, list, 200, null);
+  }
+
+  @override
+  Future<LookupShareLinkResult> lookupShareLink({
+    Map<String, Object?> extra = const {},
+    CancelToken? cancelToken,
+    Options? options,
+    required ShareLinkToken body,
+  }) async {
+    _failIfOffline('/api/share-links/lookup');
+    final identity = auth.current;
+    if (identity == null) return const LookupShareLink401(_unauthenticated);
+    final (link, list, status, error) = _openShareLink(body.token);
+    switch (status) {
+      case 404:
+        return LookupShareLink404(error!);
+      case 409:
+        return LookupShareLink409(error!);
+    }
+    return LookupShareLink200(
+      ShareLinkPreview(
+        listId: list!.id,
+        listName: list.name,
+        owner: UserRef(id: _userIdOf(list.ownerUid), displayName: _displayNameOf(list.ownerUid)),
+        alreadyMember: list.members.contains(identity.uid),
+        state: link!.state,
+      ),
+    );
+  }
+
+  @override
+  Future<JoinShareLinkResult> joinShareLink({
+    Map<String, Object?> extra = const {},
+    CancelToken? cancelToken,
+    Options? options,
+    required ShareLinkToken body,
+  }) async {
+    _failIfOffline('/api/share-links/join');
+    final identity = auth.current;
+    if (identity == null) return const JoinShareLink401(_unauthenticated);
+    final (link, list, status, error) = _openShareLink(body.token);
+    switch (status) {
+      case 404:
+        return JoinShareLink404(error!);
+      case 409:
+        return JoinShareLink409(error!);
+    }
+    if (!list!.members.contains(identity.uid)) {
+      if (link!.stoppedCode case final code?) return JoinShareLink409(_error(code));
+      if (list.members.length >= maxMembersPerList) {
+        return JoinShareLink409(_error(ApiErrorCode.listFull, limit: maxMembersPerList));
+      }
+      list.members.add(identity.uid);
+    }
+    return JoinShareLink200(_summary(list, identity.uid));
+  }
+
   @override
   dynamic noSuchMethod(Invocation invocation) =>
       throw UnimplementedError('FakeApiClient does not implement ${invocation.memberName} yet');
@@ -764,4 +965,37 @@ class _FakeNetworkStatus implements NetworkStatus {
 
   @override
   Stream<bool> get changes => _api._connectivity.stream;
+}
+
+/// Why a Share link stopped working, for [FakeApiClient.stopShareLink].
+enum ShareLinkStop { expired, turnedOff, replaced }
+
+/// A Share link as the fake backend stores it. Unlike the server, it keeps the token.
+class _FakeShareLink {
+  _FakeShareLink({required this.listId, required this.token, required this.createdAt, required this.expiresAt});
+
+  final String listId;
+  final String token;
+  final DateTime createdAt;
+  DateTime expiresAt;
+
+  /// Why the Owner stopped it (share_link_revoked or share_link_replaced), if they did.
+  ApiErrorCode? stopped;
+
+  bool get works => DateTime.now().toUtc().isBefore(expiresAt);
+
+  ShareLinkPreviewState get state => switch (stopped) {
+    ApiErrorCode.shareLinkRevoked => ShareLinkPreviewState.revoked,
+    ApiErrorCode.shareLinkReplaced => ShareLinkPreviewState.replaced,
+    _ when !works => ShareLinkPreviewState.expired,
+    _ => ShareLinkPreviewState.works,
+  };
+
+  /// The error joining it answers with, or null while it works.
+  ApiErrorCode? get stoppedCode => switch (state) {
+    ShareLinkPreviewState.works => null,
+    ShareLinkPreviewState.revoked => ApiErrorCode.shareLinkRevoked,
+    ShareLinkPreviewState.replaced => ApiErrorCode.shareLinkReplaced,
+    ShareLinkPreviewState.expired => ApiErrorCode.shareLinkExpired,
+  };
 }

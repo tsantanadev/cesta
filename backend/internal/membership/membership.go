@@ -41,12 +41,23 @@ type Membership struct {
 
 // Service answers who is a Member of a List.
 type Service struct {
-	db *pgxpool.Pool
+	db         *pgxpool.Pool
+	maxPerList int
 }
 
-// NewService returns a Service backed by db.
-func NewService(db *pgxpool.Pool) *Service {
-	return &Service{db: db}
+// NewService returns a Service backed by db. maxPerList is how many Members a
+// List can have, including the Owner; 0 means DefaultMaxPerList.
+func NewService(db *pgxpool.Pool, maxPerList int) *Service {
+	if maxPerList <= 0 {
+		maxPerList = DefaultMaxPerList
+	}
+	return &Service{db: db, maxPerList: maxPerList}
+}
+
+// MaxPerList returns the configured maximum number of Members a List can have,
+// including the Owner.
+func (s *Service) MaxPerList() int {
+	return s.maxPerList
 }
 
 // Grant makes userID a Member of listID with role, as of at, inside the
@@ -76,10 +87,12 @@ func (s *Service) RoleIn(ctx context.Context, tx pgx.Tx, listID, userID uuid.UUI
 	return roleOf(ctx, tx, listID, userID)
 }
 
-func roleOf(ctx context.Context, q interface {
+// querier is a pool or a transaction.
+type querier interface {
 	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
-}, listID, userID uuid.UUID,
-) (Role, error) {
+}
+
+func roleOf(ctx context.Context, q querier, listID, userID uuid.UUID) (Role, error) {
 	var role string
 	err := q.QueryRow(ctx,
 		"SELECT role FROM list_members WHERE list_id = $1 AND user_id = $2", listID, userID).Scan(&role)
@@ -140,9 +153,42 @@ func (s *Service) Memberships(ctx context.Context, userID uuid.UUID) ([]Membersh
 
 // Count returns how many Members listID has.
 func (s *Service) Count(ctx context.Context, listID uuid.UUID) (int, error) {
+	return count(ctx, s.db, listID)
+}
+
+func count(ctx context.Context, q querier, listID uuid.UUID) (int, error) {
 	var n int
-	if err := s.db.QueryRow(ctx, "SELECT count(*) FROM list_members WHERE list_id = $1", listID).Scan(&n); err != nil {
+	if err := q.QueryRow(ctx, "SELECT count(*) FROM list_members WHERE list_id = $1", listID).Scan(&n); err != nil {
 		return 0, fmt.Errorf("membership: count: %w", err)
 	}
 	return n, nil
+}
+
+// DefaultMaxPerList is how many Members a List can have, including the Owner.
+const DefaultMaxPerList = 20
+
+// ErrListFull is returned by Join when the List already has the most Members allowed.
+var ErrListFull = errors.New("list is full")
+
+// Join makes userID an Editor of listID, as of at, inside the caller's
+// transaction tx, unless they are already a Member (then joined is false and
+// nothing changes). It returns ErrListFull if the List already has the
+// configured maximum number of Members. The caller holds a lock on the List,
+// so two joins can't both take the last place.
+func (s *Service) Join(ctx context.Context, tx pgx.Tx, listID, userID uuid.UUID, at time.Time) (joined bool, err error) {
+	_, err = roleOf(ctx, tx, listID, userID)
+	switch {
+	case err == nil:
+		return false, nil
+	case !errors.Is(err, ErrNotAMember):
+		return false, err
+	}
+	n, err := count(ctx, tx, listID)
+	if err != nil {
+		return false, err
+	}
+	if n >= s.maxPerList {
+		return false, ErrListFull
+	}
+	return true, s.Grant(ctx, tx, listID, userID, Editor, at)
 }

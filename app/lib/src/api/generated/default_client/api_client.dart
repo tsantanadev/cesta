@@ -16,6 +16,10 @@ import 'models/list_summary.dart' as models show ListSummary;
 import 'models/pull_response.dart' as models show PullResponse;
 import 'models/push_request.dart' as models show PushRequest;
 import 'models/push_response.dart' as models show PushResponse;
+import 'models/share_link.dart' as models show ShareLink;
+import 'models/share_link_preview.dart' as models show ShareLinkPreview;
+import 'models/share_link_state.dart' as models show ShareLinkState;
+import 'models/share_link_token.dart' as models show ShareLinkToken;
 import 'models/user.dart' as models show User;
 import 'models/user_update.dart' as models show UserUpdate;
 
@@ -413,6 +417,299 @@ class ApiClient {
       404 => RestoreList404(models.ApiError.fromJson(response.data as Map<String, Object?>)),
       409 => RestoreList409(models.ApiError.fromJson(response.data as Map<String, Object?>)),
       429 => RestoreList429(models.ApiError.fromJson(response.data as Map<String, Object?>)),
+      _ => throw StateError('Unexpected response status: ${response.statusCode}'),
+    };
+  }
+
+  /// Whether the List has an active Share link, and until when (Owner only)
+  ///
+  /// Only the hash of a Share link's token is stored, so its URL can't be returned again: the app that made it keeps it. This says whether one is active, so Share list can show it, or offer to make one.
+  Future<GetShareLinkResult> getShareLink({
+    Map<String, Object?> extra = const {
+      "openapi.servers": [
+        {"url": "http://localhost:8080"},
+      ],
+      "openapi.security": [
+        {"firebaseIdToken": []},
+      ],
+      "openapi.securitySchemes": {
+        "firebaseIdToken": {
+          "type": "http",
+          "scheme": "bearer",
+          "bearerFormat": "JWT",
+          "description": "A Firebase ID token for the signed-in User.",
+        },
+      },
+    },
+    CancelToken? cancelToken,
+    Options? options,
+
+    /// The List's ID (a UUID chosen by the client that created it).
+    required String listId,
+  }) async {
+    if (const {'', '.', '..'}.contains(Uri.encodeComponent(listId))) {
+      throw ArgumentError('Invalid path segment.');
+    }
+    final _options = (options ?? Options()).copyWith(
+      method: "GET",
+      responseType: ResponseType.json,
+      extra: {...?options?.extra, ...extra},
+      headers: {...?options?.headers, 'Accept': "application/json"},
+      validateStatus: (status) =>
+          status != null &&
+          (status == 200 ||
+              status == 400 ||
+              status == 401 ||
+              status == 403 ||
+              status == 404 ||
+              status == 409 ||
+              status == 429),
+    );
+    final response = await _transport.request<dynamic>(
+      "/api/lists/" + Uri.encodeComponent(listId) + "/share-link",
+      options: _options,
+      cancelToken: cancelToken,
+    );
+    return switch (response.statusCode) {
+      200 => GetShareLink200(models.ShareLinkState.fromJson(response.data as Map<String, Object?>)),
+      400 => GetShareLink400(models.ApiError.fromJson(response.data as Map<String, Object?>)),
+      401 => GetShareLink401(models.ApiError.fromJson(response.data as Map<String, Object?>)),
+      403 => GetShareLink403(models.ApiError.fromJson(response.data as Map<String, Object?>)),
+      404 => GetShareLink404(models.ApiError.fromJson(response.data as Map<String, Object?>)),
+      409 => GetShareLink409(models.ApiError.fromJson(response.data as Map<String, Object?>)),
+      429 => GetShareLink429(models.ApiError.fromJson(response.data as Map<String, Object?>)),
+      _ => throw StateError('Unexpected response status: ${response.statusCode}'),
+    };
+  }
+
+  /// Make a new Share link for the List (Owner only)
+  ///
+  /// Returns its URL (https://<the environment's domain>/join/<token>, e.g. https://cesta.tsantana.dev/join/<token> in prod), the only time it is returned. The link expires 7 days after it is made. A List has at most one active Share link: making one turns the previous one off (it is then rejected with share_link_replaced).
+  Future<CreateShareLinkResult> createShareLink({
+    Map<String, Object?> extra = const {
+      "openapi.servers": [
+        {"url": "http://localhost:8080"},
+      ],
+      "openapi.security": [
+        {"firebaseIdToken": []},
+      ],
+      "openapi.securitySchemes": {
+        "firebaseIdToken": {
+          "type": "http",
+          "scheme": "bearer",
+          "bearerFormat": "JWT",
+          "description": "A Firebase ID token for the signed-in User.",
+        },
+      },
+    },
+    CancelToken? cancelToken,
+    Options? options,
+
+    /// The List's ID (a UUID chosen by the client that created it).
+    required String listId,
+  }) async {
+    if (const {'', '.', '..'}.contains(Uri.encodeComponent(listId))) {
+      throw ArgumentError('Invalid path segment.');
+    }
+    final _options = (options ?? Options()).copyWith(
+      method: "POST",
+      responseType: ResponseType.json,
+      extra: {...?options?.extra, ...extra},
+      headers: {...?options?.headers, 'Accept': "application/json"},
+      validateStatus: (status) =>
+          status != null &&
+          (status == 201 ||
+              status == 400 ||
+              status == 401 ||
+              status == 403 ||
+              status == 404 ||
+              status == 409 ||
+              status == 429),
+    );
+    final response = await _transport.request<dynamic>(
+      "/api/lists/" + Uri.encodeComponent(listId) + "/share-link",
+      options: _options,
+      cancelToken: cancelToken,
+    );
+    return switch (response.statusCode) {
+      201 => CreateShareLink201(models.ShareLink.fromJson(response.data as Map<String, Object?>)),
+      400 => CreateShareLink400(models.ApiError.fromJson(response.data as Map<String, Object?>)),
+      401 => CreateShareLink401(models.ApiError.fromJson(response.data as Map<String, Object?>)),
+      403 => CreateShareLink403(models.ApiError.fromJson(response.data as Map<String, Object?>)),
+      404 => CreateShareLink404(models.ApiError.fromJson(response.data as Map<String, Object?>)),
+      409 => CreateShareLink409(models.ApiError.fromJson(response.data as Map<String, Object?>)),
+      429 => CreateShareLink429(models.ApiError.fromJson(response.data as Map<String, Object?>)),
+      _ => throw StateError('Unexpected response status: ${response.statusCode}'),
+    };
+  }
+
+  /// Turn off the List's Share link (Owner only)
+  ///
+  /// The link is then rejected with share_link_revoked. Turning off a List with no active link changes nothing.
+  Future<RevokeShareLinkResult> revokeShareLink({
+    Map<String, Object?> extra = const {
+      "openapi.servers": [
+        {"url": "http://localhost:8080"},
+      ],
+      "openapi.security": [
+        {"firebaseIdToken": []},
+      ],
+      "openapi.securitySchemes": {
+        "firebaseIdToken": {
+          "type": "http",
+          "scheme": "bearer",
+          "bearerFormat": "JWT",
+          "description": "A Firebase ID token for the signed-in User.",
+        },
+      },
+    },
+    CancelToken? cancelToken,
+    Options? options,
+
+    /// The List's ID (a UUID chosen by the client that created it).
+    required String listId,
+  }) async {
+    if (const {'', '.', '..'}.contains(Uri.encodeComponent(listId))) {
+      throw ArgumentError('Invalid path segment.');
+    }
+    final _options = (options ?? Options()).copyWith(
+      method: "DELETE",
+      responseType: ResponseType.json,
+      extra: {...?options?.extra, ...extra},
+      headers: {...?options?.headers, 'Accept': "application/json"},
+      validateStatus: (status) =>
+          status != null &&
+          (status == 200 ||
+              status == 400 ||
+              status == 401 ||
+              status == 403 ||
+              status == 404 ||
+              status == 409 ||
+              status == 429),
+    );
+    final response = await _transport.request<dynamic>(
+      "/api/lists/" + Uri.encodeComponent(listId) + "/share-link",
+      options: _options,
+      cancelToken: cancelToken,
+    );
+    return switch (response.statusCode) {
+      200 => RevokeShareLink200(models.ShareLinkState.fromJson(response.data as Map<String, Object?>)),
+      400 => RevokeShareLink400(models.ApiError.fromJson(response.data as Map<String, Object?>)),
+      401 => RevokeShareLink401(models.ApiError.fromJson(response.data as Map<String, Object?>)),
+      403 => RevokeShareLink403(models.ApiError.fromJson(response.data as Map<String, Object?>)),
+      404 => RevokeShareLink404(models.ApiError.fromJson(response.data as Map<String, Object?>)),
+      409 => RevokeShareLink409(models.ApiError.fromJson(response.data as Map<String, Object?>)),
+      429 => RevokeShareLink429(models.ApiError.fromJson(response.data as Map<String, Object?>)),
+      _ => throw StateError('Unexpected response status: ${response.statusCode}'),
+    };
+  }
+
+  /// The List a Share link's token is for, for its landing screen
+  ///
+  /// The token goes in the body so it stays out of URLs and logs. Changes nothing. A link that stopped working is still described, with its state saying why, so the landing can say whose link it was. An unknown token, or one whose List is gone, is share_link_not_found; one whose List is deleted is list_deleted.
+  Future<LookupShareLinkResult> lookupShareLink({
+    Map<String, Object?> extra = const {
+      "openapi.servers": [
+        {"url": "http://localhost:8080"},
+      ],
+      "openapi.security": [
+        {"firebaseIdToken": []},
+      ],
+      "openapi.securitySchemes": {
+        "firebaseIdToken": {
+          "type": "http",
+          "scheme": "bearer",
+          "bearerFormat": "JWT",
+          "description": "A Firebase ID token for the signed-in User.",
+        },
+      },
+    },
+    CancelToken? cancelToken,
+    Options? options,
+    required models.ShareLinkToken body,
+  }) async {
+    final _options = (options ?? Options()).copyWith(
+      method: "POST",
+      responseType: ResponseType.json,
+      extra: {...?options?.extra, ...extra},
+      contentType: "application/json",
+      headers: {
+        for (final entry in (options?.headers ?? const <String, Object?>{}).entries)
+          if (entry.key.toLowerCase() != 'content-type') entry.key: entry.value,
+        'Accept': "application/json",
+      },
+      validateStatus: (status) =>
+          status != null &&
+          (status == 200 || status == 400 || status == 401 || status == 404 || status == 409 || status == 429),
+    );
+    final response = await _transport.request<dynamic>(
+      "/api/share-links/lookup",
+      options: _options,
+      data: convert.jsonEncode(body),
+      cancelToken: cancelToken,
+    );
+    return switch (response.statusCode) {
+      200 => LookupShareLink200(models.ShareLinkPreview.fromJson(response.data as Map<String, Object?>)),
+      400 => LookupShareLink400(models.ApiError.fromJson(response.data as Map<String, Object?>)),
+      401 => LookupShareLink401(models.ApiError.fromJson(response.data as Map<String, Object?>)),
+      404 => LookupShareLink404(models.ApiError.fromJson(response.data as Map<String, Object?>)),
+      409 => LookupShareLink409(models.ApiError.fromJson(response.data as Map<String, Object?>)),
+      429 => LookupShareLink429(models.ApiError.fromJson(response.data as Map<String, Object?>)),
+      _ => throw StateError('Unexpected response status: ${response.statusCode}'),
+    };
+  }
+
+  /// Join the List a Share link is for, as an Editor
+  ///
+  /// Rejected as in lookupShareLink, and a link that stopped working with share_link_revoked, share_link_replaced or share_link_expired. A User already a Member just gets the List, and nothing changes, whatever the link's state. A List has at most 20 Members; joining a full List is rejected with list_full.
+  Future<JoinShareLinkResult> joinShareLink({
+    Map<String, Object?> extra = const {
+      "openapi.servers": [
+        {"url": "http://localhost:8080"},
+      ],
+      "openapi.security": [
+        {"firebaseIdToken": []},
+      ],
+      "openapi.securitySchemes": {
+        "firebaseIdToken": {
+          "type": "http",
+          "scheme": "bearer",
+          "bearerFormat": "JWT",
+          "description": "A Firebase ID token for the signed-in User.",
+        },
+      },
+    },
+    CancelToken? cancelToken,
+    Options? options,
+    required models.ShareLinkToken body,
+  }) async {
+    final _options = (options ?? Options()).copyWith(
+      method: "POST",
+      responseType: ResponseType.json,
+      extra: {...?options?.extra, ...extra},
+      contentType: "application/json",
+      headers: {
+        for (final entry in (options?.headers ?? const <String, Object?>{}).entries)
+          if (entry.key.toLowerCase() != 'content-type') entry.key: entry.value,
+        'Accept': "application/json",
+      },
+      validateStatus: (status) =>
+          status != null &&
+          (status == 200 || status == 400 || status == 401 || status == 404 || status == 409 || status == 429),
+    );
+    final response = await _transport.request<dynamic>(
+      "/api/share-links/join",
+      options: _options,
+      data: convert.jsonEncode(body),
+      cancelToken: cancelToken,
+    );
+    return switch (response.statusCode) {
+      200 => JoinShareLink200(models.ListSummary.fromJson(response.data as Map<String, Object?>)),
+      400 => JoinShareLink400(models.ApiError.fromJson(response.data as Map<String, Object?>)),
+      401 => JoinShareLink401(models.ApiError.fromJson(response.data as Map<String, Object?>)),
+      404 => JoinShareLink404(models.ApiError.fromJson(response.data as Map<String, Object?>)),
+      409 => JoinShareLink409(models.ApiError.fromJson(response.data as Map<String, Object?>)),
+      429 => JoinShareLink429(models.ApiError.fromJson(response.data as Map<String, Object?>)),
       _ => throw StateError('Unexpected response status: ${response.statusCode}'),
     };
   }

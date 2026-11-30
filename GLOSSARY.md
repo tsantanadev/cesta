@@ -19,20 +19,16 @@ The level of access a Member has on a List: either Owner or Editor.
 _Avoid_: Permission, access level
 
 **Owner**:
-The Role held by the User who created the List; it can delete the List, invite and remove Editors, and manage Share links. Each List has exactly one Owner; ownership never changes and the Owner cannot leave the List.
+The Role held by the User who created the List; it can delete the List, remove Editors, and manage Share links. Each List has exactly one Owner; ownership never changes and the Owner cannot leave the List.
 _Avoid_: Admin, creator
 
 **Editor**:
 The Role that can add, edit, remove, check and uncheck Items on a List, and leave it at any time.
 _Avoid_: Contributor, collaborator
 
-**Invitation**:
-A pending offer, addressed to an email address, to become an Editor of a List; it takes effect only when the recipient accepts it.
-_Avoid_: Invite request, share request
-
 **Share link**:
-A URL that lets any signed-in User who opens it become an Editor of a List, until it expires or the Owner revokes it. It can be passed along through any channel (messaging apps, email, a Share QR code).
-_Avoid_: Invite link, public link
+A URL that lets any signed-in User who opens it and chooses Join become an Editor of a List, until it expires 7 days after it is made, the Owner turns it off, or the Owner makes a new one. It can be passed along through any channel (messaging apps, email, a Share QR code).
+_Avoid_: Invite link, public link, Invitation
 
 **Share QR code**:
 A scannable rendering of a Share link, shown so someone nearby can join a List.

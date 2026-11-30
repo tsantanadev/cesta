@@ -16,6 +16,11 @@ enum ApiErrorCode {
   itemNotFound("item_not_found"),
   itemDeleted("item_deleted"),
   itemNotChecked("item_not_checked"),
+  shareLinkNotFound("share_link_not_found"),
+  shareLinkRevoked("share_link_revoked"),
+  shareLinkReplaced("share_link_replaced"),
+  shareLinkExpired("share_link_expired"),
+  listFull("list_full"),
   internal("internal");
 
   const ApiErrorCode(this.value);
