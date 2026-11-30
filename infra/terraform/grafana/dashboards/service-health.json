@@ -1,0 +1,32 @@
+{
+  "title": "Service health",
+  "uid": "cesta-service-health",
+  "id": null,
+  "schemaVersion": 39,
+  "tags": ["cesta"],
+  "time": { "from": "now-6h", "to": "now" },
+  "templating": {
+    "list": [
+      { "name": "prom", "label": "Prometheus", "type": "datasource", "query": "prometheus" },
+      { "name": "tempo", "label": "Tempo", "type": "datasource", "query": "tempo" },
+      {
+        "name": "env",
+        "label": "Environment",
+        "type": "query",
+        "datasource": { "type": "prometheus", "uid": "${prom}" },
+        "query": "label_values(target_info{service_name=\"cesta-backend\"}, deployment_environment_name)",
+        "definition": "label_values(target_info{service_name=\"cesta-backend\"}, deployment_environment_name)",
+        "refresh": 1,
+        "current": { "text": "prod", "value": "prod" }
+      }
+    ]
+  },
+  "panels": [
+    {
+      "type": "text",
+      "title": "Placeholder",
+      "gridPos": { "h": 4, "w": 24, "x": 0, "y": 0 },
+      "options": { "mode": "markdown", "content": "Panels arrive with issue #39." }
+    }
+  ]
+}
