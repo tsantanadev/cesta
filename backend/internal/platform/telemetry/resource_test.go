@@ -52,7 +52,7 @@ func resourceAttrs(t *testing.T, on platform) map[string]string {
 	}
 	attrs := map[string]string{}
 	for _, kv := range res.Attributes() {
-		attrs[string(kv.Key)] = kv.Value.Emit()
+		attrs[string(kv.Key)] = kv.Value.String()
 	}
 	return attrs
 }
