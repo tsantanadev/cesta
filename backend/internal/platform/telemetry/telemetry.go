@@ -13,7 +13,9 @@ import (
 	"fmt"
 	"os"
 
+	"github.com/google/uuid"
 	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/exporters/otlp/otlpmetric/otlpmetrichttp"
 	"go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracehttp"
 	"go.opentelemetry.io/otel/propagation"
@@ -70,13 +72,27 @@ func Setup(ctx context.Context, serviceName, version string) (Shutdown, error) {
 	}, nil
 }
 
-// NewResource describes this service to the telemetry backend: its name and version,
-// then OTEL_SERVICE_NAME and OTEL_RESOURCE_ATTRIBUTES, which win (later detectors
+// instanceID tells this process apart from other instances of the service (Cloud Run
+// scales out), so their cumulative counters are separate series. It is generated once
+// per process.
+var instanceID = uuid.NewString()
+
+// NewResource describes this process to the telemetry backend: its service name and
+// version, its service.instance.id, the Cloud Run revision (K_REVISION, set by Cloud
+// Run), then OTEL_SERVICE_NAME and OTEL_RESOURCE_ATTRIBUTES, which win (later detectors
 // override earlier ones).
 func NewResource(ctx context.Context, serviceName, version string) (*resource.Resource, error) {
+	attrs := []attribute.KeyValue{
+		semconv.ServiceName(serviceName),
+		semconv.ServiceVersion(version),
+		semconv.ServiceInstanceID(instanceID),
+	}
+	if rev := os.Getenv("K_REVISION"); rev != "" {
+		attrs = append(attrs, attribute.String("cloud.run.revision", rev))
+	}
 	res, err := resource.New(ctx,
 		resource.WithTelemetrySDK(),
-		resource.WithAttributes(semconv.ServiceName(serviceName), semconv.ServiceVersion(version)),
+		resource.WithAttributes(attrs...),
 		resource.WithFromEnv(),
 	)
 	if err != nil {
