@@ -73,6 +73,11 @@ func WithMaxMembersPerList(n int) Option {
 	return func(d *app.Deps) { d.MaxMembersPerList = n }
 }
 
+// WithUserDeleter overrides the UserDeleter used by the test server.
+func WithUserDeleter(deleter auth.UserDeleter) Option {
+	return func(d *app.Deps) { d.UserDeleter = deleter }
+}
+
 // NewServer starts the backend against a fresh migrated database. It is torn down when t ends.
 //
 // The server trusts one proxy hop, so Client.FromIP can pose as different
@@ -91,6 +96,7 @@ func NewServer(t testing.TB, opts ...Option) *Server {
 		DB:               pool,
 		Logger:           slog.New(telemetry.LogHandler(slog.NewTextHandler(testWriter{t}, nil))),
 		TokenVerifier:    s.tokens,
+		UserDeleter:      s.tokens,
 		Clock:            s.Clock,
 		TrustedProxyHops: 1,
 	}
