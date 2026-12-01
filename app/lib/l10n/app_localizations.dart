@@ -1322,7 +1322,7 @@ abstract class AppLocalizations {
   /// **'Account'**
   String get accountTitle;
 
-  /// Pill button on the Account profile card that opens the display name screen.
+  /// Pill button on the Account User card that opens the display name screen.
   ///
   /// In en, this message translates to:
   /// **'Edit'**
@@ -1379,7 +1379,7 @@ abstract class AppLocalizations {
   /// Privacy policy section describing storage location and international transfer.
   ///
   /// In en, this message translates to:
-  /// **'Application data (profile, Lists, Items, Item history, and Memberships) is stored in PostgreSQL on Neon and processed on Google Cloud Run, both in São Paulo, Brazil. Firebase Authentication (Google) stores sign-in credentials and your email address in the United States. Telemetry and logs strip personal identifiers such as IP address and user-agent.'**
+  /// **'Application data (User details, Lists, Items, Item history, and Memberships) is stored in PostgreSQL on Neon and processed on Google Cloud Run, both in São Paulo, Brazil. Firebase Authentication (Google) stores sign-in credentials and your email address in the United States. Telemetry and logs strip personal identifiers such as IP address and user-agent.'**
   String get privacyStorageBody;
 
   /// Privacy policy section heading.

@@ -139,7 +139,8 @@ class FakeApiClient implements ApiClient {
 
   /// Deletes [identity]'s account behind the app's back, mirroring
   /// `DELETE /api/me`: hard-deletes owned Lists (recording `deletedByOwner`
-  /// tombstones for active Editors of live Lists), removes memberships on
+  /// tombstones for active Editors of live Lists and preserving existing
+  /// tombstones for already soft-deleted owned Lists), removes memberships on
   /// other Lists and renumbers mentions so surviving Members pull
   /// `formerMember: true`, removes the User, and revokes their identity.
   void deleteUserNow(FakeIdentity identity) => _deleteUser(identity.uid);
@@ -150,12 +151,10 @@ class FakeApiClient implements ApiClient {
         if (l.ownerUid == uid) l,
     ];
     for (final l in owned) {
-      if (l.deletedAt == null) {
-        final seq = ++_changeSeq;
-        for (final memberUid in l.members.keys) {
-          if (memberUid == uid) continue;
-          (_deletedListTombstones[memberUid] ??= {})[l.id] = seq;
-        }
+      final seq = l.deletedAt == null ? ++_changeSeq : (l.deletedSeq ?? 0);
+      for (final memberUid in l.members.keys) {
+        if (memberUid == uid) continue;
+        (_deletedListTombstones[memberUid] ??= {})[l.id] = seq;
       }
       _items.removeWhere((_, item) => item.listId == l.id);
       _history.removeWhere((h) => h.listId == l.id);

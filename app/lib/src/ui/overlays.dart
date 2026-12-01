@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'action_row.dart';
 import 'icons.dart';
 import 'tokens.dart';
 
@@ -125,40 +126,15 @@ class CesSheetItem extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final foreground = destructive ? scheme.error : scheme.onSurface;
-    return Material(
-      color: scheme.surface,
-      borderRadius: BorderRadius.circular(CestaRadii.card),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: () => _tap(context),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 56),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
-            child: Row(
-              children: [
-                if (icon case final icon?) ...[Icon(icon, size: 24, color: foreground), const SizedBox(width: 14)],
-                Expanded(
-                  child: Text(
-                    label,
-                    style: TextStyle(
-                      fontFamily: CestaFonts.family,
-                      fontWeight: FontWeight.w600,
-                      fontSize: 16,
-                      color: foreground,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => ActionRowSurface(
+    backgroundColor: Theme.of(context).colorScheme.surface,
+    borderRadius: CestaRadii.card,
+    icon: icon,
+    iconGap: 14,
+    label: label,
+    destructive: destructive,
+    onTap: () => _tap(context),
+  );
 }
 
 /// Shows a short message at the bottom of the screen (the design's Toast),

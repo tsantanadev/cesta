@@ -37,6 +37,28 @@ void main() {
   );
 
   testWidgets(
+    'an offline Editor still gets the deleted-by-owner tombstone when an Owner soft-deletes a List and then deletes their account',
+    (tester) async {
+      final h = Harness(tester);
+      final ana = h.existingUser(email: 'ana@example.com', password: 'x', displayName: 'Ana Souza');
+      final bruno = h.signedIn(email: 'bruno@example.com', displayName: 'Bruno Lima');
+      final feira = h.api.addList(ana, name: 'Weekend feira', sharedWith: [bruno]);
+      h.api.addItem(feira, name: 'Coffee', addedBy: ana);
+      await h.pumpApp();
+      await h.openList('Weekend feira');
+
+      h.goOffline();
+      h.api.deleteListNow(feira);
+      h.api.deleteUserNow(ana);
+      await h.goOnline();
+
+      expect(find.text('Your Lists'), findsOneWidget);
+      expect(find.text('Weekend feira'), findsNothing);
+      expect(find.text('“Weekend feira” was deleted by its owner.'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
     'an Editor with offline pending edits (create and check) drops them without a spurious error toast when the Owner deletes their account',
     (tester) async {
       final h = Harness(tester);
@@ -294,6 +316,38 @@ void main() {
       h.goOffline();
       await h.pumpApp();
       expect(find.text('Continue with Google'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'an in-memory pending deep link is cleared when deleteAccount succeeds, but preserved if deleteAccount fails',
+    (tester) async {
+      final h = Harness(tester);
+      final bia = h.existingUser(email: 'bia@example.com', password: 'x', displayName: 'Bia Lima');
+      final token = h.api.makeShareLink(h.api.addList(bia, name: 'Barbecue'));
+      h.existingUser(email: 'bruno@example.com', password: 'x', displayName: 'Bruno Lima', withGoogle: true);
+      h.signedIn();
+      await tester.runAsync(() => h.db.savePendingLink('/join/$token'));
+      await h.pumpApp();
+
+      // A failed deletion must not clear the pending deep link.
+      h.api.deleteMeStatus = 500;
+      expect(await h.deleteAccount(), DeleteAccountFailure.failed);
+      await tester.runAsync(() async {
+        expect(await h.db.readPendingLink(), '/join/$token');
+      });
+
+      // A successful deletion clears the pending deep link both on disk and in
+      // memory, so the next User signing in during the same session lands on
+      // Your Lists instead of the previous User's Share link.
+      h.api.deleteMeStatus = null;
+      expect(await h.deleteAccount(), isNull);
+      expect(find.text('Continue with Google'), findsOneWidget);
+
+      await h.tap(find.text('Continue with Google'));
+
+      expect(find.text('Your Lists'), findsOneWidget);
+      expect(find.text('Bia Lima shared Barbecue with you'), findsNothing);
     },
   );
 

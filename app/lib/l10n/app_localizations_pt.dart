@@ -775,7 +775,7 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get privacyStorageBody =>
-      'Os dados do aplicativo (perfil, listas, itens, histórico e participações) ficam armazenados em PostgreSQL na Neon e processados no Google Cloud Run, ambos em São Paulo, Brasil. O Firebase Authentication (Google) armazena credenciais de acesso e seu e-mail nos Estados Unidos. Telemetria e logs removem identificadores pessoais como endereço IP e user-agent.';
+      'Os dados do aplicativo (dados do usuário, listas, itens, histórico e participações) ficam armazenados em PostgreSQL na Neon e processados no Google Cloud Run, ambos em São Paulo, Brasil. O Firebase Authentication (Google) armazena credenciais de acesso e seu e-mail nos Estados Unidos. Telemetria e logs removem identificadores pessoais como endereço IP e user-agent.';
 
   @override
   String get privacyDeleteTitle => 'Exclusão de conta';

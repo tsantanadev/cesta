@@ -7,7 +7,7 @@ import 'harness/harness.dart';
 
 void main() {
   group('Account screen', () {
-    testWidgets('opens from the Your Lists avatar and shows profile, utility links, and account actions', (
+    testWidgets('opens from the Your Lists avatar and shows User details, utility links, and account actions', (
       tester,
     ) async {
       final h = Harness(tester);

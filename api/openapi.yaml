@@ -909,7 +909,7 @@ components:
         listId:
           type: string
           format: uuid
-          description: Required on item_create; ignored otherwise.
+          description: Required on item_create; optional on other mutations (used to report list_deleted if the List was deleted).
         fields:
           $ref: "#/components/schemas/ItemFields"
         clientTimestamp:

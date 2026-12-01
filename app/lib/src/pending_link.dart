@@ -18,7 +18,7 @@ class PendingLink {
   String? get location => _location;
   String? _location;
 
-  /// Whether [keep] or [opened] ran, so [restore] doesn't undo them.
+  /// Whether [keep], [opened] or [clear] ran, so [restore] doesn't undo them.
   bool _changed = false;
 
   /// Reads back the deep link kept before the app last stopped.
@@ -38,6 +38,13 @@ class PendingLink {
   /// may evaluate several locations before settling on one.)
   void opened(String location) {
     if (location == _location) _set(null);
+  }
+
+  /// Forgets any kept deep link in memory (e.g. after account deletion wiped
+  /// local storage).
+  void clear() {
+    _changed = true;
+    _location = null;
   }
 
   void _set(String? location) {

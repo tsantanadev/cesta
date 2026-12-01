@@ -57,7 +57,8 @@ type Mutation struct {
 	ID       uuid.UUID
 	Type     MutationType
 	EntityID uuid.UUID
-	// ListID is required on ItemCreate and ignored otherwise.
+	// ListID is required on ItemCreate; optional on other mutations (used to
+	// report ReasonListDeleted if the List was deleted).
 	ListID uuid.UUID
 	// Fields are what ItemCreate and ItemUpdate set; Checked true marks the
 	// Item bought by the pushing User at receipt time.
