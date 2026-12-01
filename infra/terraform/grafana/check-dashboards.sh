@@ -47,7 +47,7 @@ def require_env_var:
 # stack. Grafana's built-in sources are the only other uids allowed.
 def allowed_datasource_uids:
   ["${prom}", "$prom", "${tempo}", "$tempo",
-   "-- Grafana --", "grafana", "-- Mixed --", "-- Dashboard --"];
+   "-- Grafana --", "grafana"];
 
 # Input: the uid. $where is "" or e.g. " in link".
 def hardcoded_uid_problem($where):

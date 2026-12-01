@@ -40,21 +40,15 @@ resource "grafana_folder" "cesta" {
   uid   = "cesta"
 }
 
-resource "grafana_dashboard" "service_health" {
-  folder      = grafana_folder.cesta.uid
-  config_json = file("${path.module}/dashboards/service-health.json")
-  overwrite   = true
-}
+# One dashboard per dashboards/*.json, keyed by file name (e.g. "service-health").
+resource "grafana_dashboard" "this" {
+  for_each = fileset("${path.module}/dashboards", "*.json")
 
-resource "grafana_dashboard" "sync_health" {
   folder      = grafana_folder.cesta.uid
-  config_json = file("${path.module}/dashboards/sync-health.json")
+  config_json = file("${path.module}/dashboards/${each.value}")
   overwrite   = true
 }
 
 output "dashboard_urls" {
-  value = {
-    service_health = grafana_dashboard.service_health.url
-    sync_health    = grafana_dashboard.sync_health.url
-  }
+  value = { for name, d in grafana_dashboard.this : trimsuffix(name, ".json") => d.url }
 }
