@@ -100,7 +100,7 @@ dev and prod send to one Grafana Cloud stack, so its dashboards live in their ow
 
 **Token.** In the stack: Administration → Users and access → Service accounts → Add service account `cesta-terraform`, role **No basic role**. Under Permissions, give it only **Dashboards** (create, read, write, delete) and **Folders** (create, read, write, delete). Then Add service account token. Keep the token out of the repo: put it in `private.auto.tfvars` or export it as `GRAFANA_AUTH`.
 
-**Apply.** Copy `private.auto.tfvars.example` to `private.auto.tfvars` (gitignored) and set `grafana_url` to the stack URL, plus `grafana_auth` unless you use `GRAFANA_AUTH`. You need read/write on the prod state bucket.
+**Apply.** Copy `private.auto.tfvars.example` to `private.auto.tfvars` (gitignored) and set `grafana_url` to the stack URL, plus `grafana_auth` unless you use `GRAFANA_AUTH`. The stack URL isn't secret, but it goes in this file rather than a `terraform.tfvars` because the repo is public. Every `dashboards/*.json` file becomes a dashboard, so adding one needs no Terraform change. You need read/write on the prod state bucket.
 
 ```sh
 gcloud auth application-default login
