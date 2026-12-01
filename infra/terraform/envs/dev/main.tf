@@ -66,6 +66,12 @@ variable "android_sha256_hashes" {
   default = []
 }
 
+variable "apple_team_id" {
+  description = "Apple Developer team ID that signs iOS builds. Optional until Universal Links are configured."
+  type        = string
+  default     = null
+}
+
 variable "prod_project_id" {
   description = "The prod project, whose deployer may pull images from dev. Leave empty until prod is applied."
   type        = string
@@ -102,12 +108,17 @@ import {
   id = "small-salad-44069775"
 }
 
+locals {
+  app_id = "dev.tsantana.cesta.dev"
+}
+
 module "environment" {
   source = "../../modules/environment"
 
   environment                 = "dev"
   project_id                  = var.project_id
   domain                      = "cesta-dev.tsantana.dev"
+  app_id                      = local.app_id
   github_repository_id        = "1467899575" # tsantanadev/cesta
   billing_account_id          = var.billing_account_id
   budget_currency             = var.budget_currency
@@ -117,6 +128,7 @@ module "environment" {
   otel_exporter_otlp_endpoint = var.otel_exporter_otlp_endpoint
   android_sha1_hashes         = var.android_sha1_hashes
   android_sha256_hashes       = var.android_sha256_hashes
+  apple_team_id               = var.apple_team_id
   kill_switch_enabled         = true
   log_level                   = "debug"
 
@@ -133,6 +145,9 @@ output "github_variables" {
     GCP_WORKLOAD_IDENTITY_PROVIDER = module.environment.workload_identity_provider
     GCP_DEPLOYER_SA                = module.environment.deployer_service_account
     IMAGE_REPOSITORY               = module.environment.image_repository
+    APP_ID                         = local.app_id
+    APPLE_TEAM_ID                  = var.apple_team_id == null ? "" : var.apple_team_id
+    ANDROID_SHA256_FINGERPRINTS    = join(",", var.android_sha256_hashes)
   }
 }
 
