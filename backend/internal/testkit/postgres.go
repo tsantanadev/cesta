@@ -75,6 +75,15 @@ func startCluster() error {
 	return nil
 }
 
+// NewDatabase returns a pool (at most 4 connections) for a fresh, fully migrated
+// database owned by t, for tests of code that takes the pool itself rather than
+// going through the HTTP API.
+func NewDatabase(t testing.TB) *pgxpool.Pool {
+	t.Helper()
+	pool, _ := newDatabase(t)
+	return pool
+}
+
 // newDatabase returns a pool for a fresh, fully migrated database owned by t, and its name.
 func newDatabase(t testing.TB) (*pgxpool.Pool, string) {
 	t.Helper()

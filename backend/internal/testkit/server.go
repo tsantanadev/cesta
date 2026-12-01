@@ -5,6 +5,10 @@
 //
 // Every response is checked against api/openapi.yaml, so a handler that drifts
 // from the contract fails the test that exercised it.
+//
+// NewDatabase is the pool-level entry point: it hands a test a pool on its own
+// fresh, migrated database, for code that takes the pool itself rather than going
+// through the HTTP API (such as telemetry.ObserveDBPool).
 package testkit
 
 import (
@@ -22,6 +26,7 @@ import (
 	"github.com/getkin/kin-openapi/openapi3filter"
 	"github.com/getkin/kin-openapi/routers"
 	"github.com/getkin/kin-openapi/routers/legacy"
+	"go.opentelemetry.io/otel/metric"
 
 	"github.com/tsantanadev/cesta/backend/internal/app"
 	"github.com/tsantanadev/cesta/backend/internal/httpapi"
@@ -78,6 +83,12 @@ func WithUserDeleter(deleter auth.UserDeleter) Option {
 	return func(d *app.Deps) { d.UserDeleter = deleter }
 }
 
+// WithMeterProvider records the backend's metrics with mp, e.g. one read by an
+// sdkmetric.ManualReader.
+func WithMeterProvider(mp metric.MeterProvider) Option {
+	return func(d *app.Deps) { d.MeterProvider = mp }
+}
+
 // NewServer starts the backend against a fresh migrated database. It is torn down when t ends.
 //
 // The server trusts one proxy hop, so Client.FromIP can pose as different
@@ -104,7 +115,11 @@ func NewServer(t testing.TB, opts ...Option) *Server {
 		opt(&deps)
 	}
 	s.deps = deps
-	hs := httptest.NewServer(app.New(deps))
+	handler, err := app.New(deps)
+	if err != nil {
+		t.Fatalf("testkit: start backend: %v", err)
+	}
+	hs := httptest.NewServer(handler)
 	t.Cleanup(hs.Close)
 	s.URL = hs.URL
 	return s

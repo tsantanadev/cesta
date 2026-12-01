@@ -33,6 +33,8 @@ import (
 	"syscall"
 	"time"
 
+	"go.opentelemetry.io/otel"
+
 	"github.com/tsantanadev/cesta/backend/internal/app"
 	"github.com/tsantanadev/cesta/backend/internal/platform/auth/firebase"
 	"github.com/tsantanadev/cesta/backend/internal/platform/db"
@@ -186,34 +188,45 @@ func serve(ctx context.Context, logger *slog.Logger) error {
 	if err != nil {
 		return err
 	}
-	defer func() {
+	stopTelemetry := func() {
 		ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 		defer cancel()
 		if err := shutdownTelemetry(ctx); err != nil {
 			logger.Warn("telemetry shutdown", slog.String("error", err.Error()))
 		}
-	}()
+	}
 
 	pool, err := db.Open(ctx, url)
 	if err != nil {
+		stopTelemetry()
 		return err
 	}
 	defer pool.Close()
+	// Deferred after pool.Close so it runs before it: the final metric collection that
+	// shutdown flushes must read the pool while it is still open.
+	defer stopTelemetry()
+	if err := telemetry.ObserveDBPool(otel.GetMeterProvider(), pool); err != nil {
+		return err
+	}
 
+	handler, err := app.New(app.Deps{
+		DB:                pool,
+		Logger:            logger,
+		TokenVerifier:     firebase.NewVerifier(projectID),
+		UserDeleter:       firebase.NewDeleter(projectID),
+		TrustedProxyHops:  hops,
+		RateLimits:        limits,
+		PublicHost:        publicHost,
+		MaxListsPerUser:   maxLists,
+		MaxItemsPerList:   maxItems,
+		MaxMembersPerList: maxMembers,
+	})
+	if err != nil {
+		return err
+	}
 	srv := &http.Server{
-		Addr: net.JoinHostPort("", port),
-		Handler: app.New(app.Deps{
-			DB:                pool,
-			Logger:            logger,
-			TokenVerifier:     firebase.NewVerifier(projectID),
-			UserDeleter:       firebase.NewDeleter(projectID),
-			TrustedProxyHops:  hops,
-			RateLimits:        limits,
-			PublicHost:        publicHost,
-			MaxListsPerUser:   maxLists,
-			MaxItemsPerList:   maxItems,
-			MaxMembersPerList: maxMembers,
-		}),
+		Addr:              net.JoinHostPort("", port),
+		Handler:           handler,
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 

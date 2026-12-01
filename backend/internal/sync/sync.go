@@ -24,11 +24,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"go.opentelemetry.io/otel/metric"
 
 	"github.com/tsantanadev/cesta/backend/internal/identity"
 	"github.com/tsantanadev/cesta/backend/internal/lists"
@@ -50,6 +52,15 @@ const (
 	// ItemClear clears a Checked Item from its List into Item history.
 	ItemClear MutationType = "item_clear"
 )
+
+// mutationTypes are the mutation types the Service applies. The metrics label
+// any other type "unknown".
+var mutationTypes = []MutationType{ItemCreate, ItemUpdate, ItemDelete, ItemClear}
+
+// known reports whether t is a mutation type the Service applies.
+func (t MutationType) known() bool {
+	return slices.Contains(mutationTypes, t)
+}
 
 // Mutation is one change from a device's outbox.
 type Mutation struct {
@@ -104,13 +115,20 @@ type Service struct {
 	lists    *lists.Service
 	members  *membership.Service
 	identity *identity.Service
+	metrics  metrics
 }
 
-// NewService returns a Service backed by db.
+// NewService returns a Service backed by db that records its metrics with mp.
+// It fails only if mp cannot create the sync metric instruments.
 func NewService(
 	db *pgxpool.Pool, c clock.Clock, ls *lists.Service, members *membership.Service, users *identity.Service,
-) *Service {
-	return &Service{db: db, clock: c, lists: ls, members: members, identity: users}
+	mp metric.MeterProvider,
+) (*Service, error) {
+	m, err := newMetrics(mp)
+	if err != nil {
+		return nil, err
+	}
+	return &Service{db: db, clock: c, lists: ls, members: members, identity: users, metrics: m}, nil
 }
 
 // Push applies ms in order, each in its own transaction, on behalf of userID
@@ -133,12 +151,18 @@ func (s *Service) Push(ctx context.Context, userID uuid.UUID, ms []Mutation) ([]
 		}
 		out = append(out, r)
 	}
+	// Only a push that completes records its size: one that fails partway is
+	// already a 5xx in the HTTP metrics.
+	s.metrics.batchSize.Record(ctx, int64(len(ms)))
 	return out, nil
 }
 
 // pushOne applies m once: a retry returns the stored result unchanged.
 func (s *Service) pushOne(ctx context.Context, userID uuid.UUID, m Mutation) (Result, error) {
 	var res Result
+	// recordMetrics records m's outcome once its transaction commits, so a
+	// rolled-back mutation is never counted.
+	var recordMetrics func()
 	err := pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
 		// Serialize concurrent retries of the same mutation.
 		if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock(hashtextextended('sync:mutation:' || $1 || ':' || $2, 0))",
@@ -148,6 +172,7 @@ func (s *Service) pushOne(ctx context.Context, userID uuid.UUID, m Mutation) (Re
 		stored, found, err := storedResult(ctx, tx, userID, m.ID)
 		if err != nil || found {
 			res = stored
+			recordMetrics = func() { s.metrics.recordReplay(ctx, m.Type) }
 			return err
 		}
 		now := s.clock.Now()
@@ -164,11 +189,16 @@ func (s *Service) pushOne(ctx context.Context, userID uuid.UUID, m Mutation) (Re
 			INSERT INTO sync_mutations (user_id, id, applied, reason_code, reason, reason_limit, received_at, client_timestamp)
 			VALUES ($1, $2, $3, NULLIF($4, ''), NULLIF($5, ''), $6, $7, $8)`,
 			userID, m.ID, res.Applied, string(res.Reason), res.Message, limit, now, clientTimestamp(m.ClientTimestamp))
+		recordMetrics = func() {
+			s.metrics.recordOutcome(ctx, m.Type, res)
+			s.metrics.recordDelay(ctx, m, now)
+		}
 		return err
 	})
 	if err != nil {
 		return Result{}, fmt.Errorf("sync: push: %w", err)
 	}
+	recordMetrics()
 	return res, nil
 }
 
