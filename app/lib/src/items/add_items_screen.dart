@@ -102,10 +102,12 @@ class _AddItemsScreenState extends State<AddItemsScreen> {
     );
   }
 
-  /// The keyboard's add key: puts the typed name on the List.
+  /// The keyboard's add key: puts the typed name on the List, or opens the
+  /// Item already there by exactly that name.
   void _addTyped() {
     final name = _search.text.trim();
     if (name.isEmpty) return;
+    if (sameName(_onList, name) case final item?) return _openItem(item);
     widget.session.asMe((me) => unawaited(_add(ItemDetails(name: name), me)));
   }
 
