@@ -255,6 +255,28 @@ class CesSheetText extends StatelessWidget {
   );
 }
 
+/// A route's page shown as a sheet rising over the screen under it, which
+/// stays in view (Add items, Figma "05 Add items v2"). [child] draws the
+/// sheet's ground itself; it closes with a swipe down, a tap on the scrim or
+/// by popping the route.
+class CesSheetPage<T> extends Page<T> {
+  const CesSheetPage({super.key, super.name, required this.child});
+
+  final Widget child;
+
+  @override
+  Route<T> createRoute(BuildContext context) => ModalBottomSheetRoute<T>(
+    settings: this,
+    builder: (_) => child,
+    isScrollControlled: true,
+    useSafeArea: true,
+    backgroundColor: Colors.transparent,
+    elevation: 0,
+    shape: const RoundedRectangleBorder(),
+    barrierLabel: MaterialLocalizations.of(context).scrimLabel,
+  );
+}
+
 /// The round close button of a sheet (Figma 9:440, 32:1496, 32:1394): 36 dp,
 /// Alface ground.
 class _SheetCloseButton extends StatelessWidget {

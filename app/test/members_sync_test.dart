@@ -222,7 +222,7 @@ void main() {
     // Also via Matches on Add items.
     await h.tap(find.text('Add an item'));
     await h.search('Bread');
-    await h.tap(find.widgetWithText(CesItemTile, 'Bread'));
+    await h.tap(h.suggestedTag('Bread'));
     expect(find.text('Added by former member'), findsOneWidget);
   });
 

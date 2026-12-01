@@ -79,23 +79,28 @@ void main() {
     expect(h.basketRows(), [('Coffee', 'You')]);
   });
 
-  testWidgets('Undo on the "added" Toast removes the Item just added', (tester) async {
+  testWidgets('an Item added by mistake is opened from the newest row and removed there', (tester) async {
     final h = Harness(tester);
     final ana = h.signedIn();
     final list = h.api.addList(ana, name: 'Weekend feira');
+    h.api.addItem(list, name: 'Coffee', addedBy: ana);
     await h.pumpApp();
     await h.openList('Weekend feira');
+    await h.tap(find.text('Add an item'));
+    await h.addTyped('Tomatos');
 
-    await h.addNewItem('Tomatoes', listName: 'Weekend feira');
-    expect(find.text('Tomatoes added to Weekend feira'), findsOneWidget);
-    await h.tap(find.text('Undo'));
-    await h.tap(find.text('Done'));
+    await h.tap(h.newestTag('Tomatos'));
+    expect(find.text('Edit item'), findsOneWidget);
+    await h.tap(find.text('Remove item'));
 
-    expect(h.tags(), isEmpty);
-    expect(h.api.itemsToBuy(list), isEmpty);
+    expect(h.newestItems(), ['Coffee']);
+    expect(find.text('Tomatos removed'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 10));
+    await tester.pumpAndSettle();
+    expect(h.api.itemsToBuy(list), ['Coffee']);
   });
 
-  testWidgets('offline, Undo of an add leaves nothing waiting to sync', (tester) async {
+  testWidgets('offline, removing an Item just added leaves nothing waiting to sync for it', (tester) async {
     final h = Harness(tester);
     final ana = h.signedIn();
     final list = h.api.addList(ana, name: 'Weekend feira');
@@ -103,10 +108,12 @@ void main() {
     await h.pumpApp();
     await h.openList('Weekend feira');
     h.goOffline();
+    await h.tap(find.text('Add an item'));
 
-    await h.addNewItem('Tomatoes', listName: 'Weekend feira');
-    await h.addNewItem('Bread', listName: 'Weekend feira');
-    await h.tap(find.text('Undo'));
+    await h.addTyped('Tomatoes');
+    await h.addTyped('Bread');
+    await h.tap(h.newestTag('Bread'));
+    await h.tap(find.text('Remove item'));
     await h.tap(find.text('Done'));
 
     expect(h.tags(), ['Coffee', 'Tomatoes']);
@@ -600,7 +607,7 @@ void main() {
     expect(find.text('Matches'), findsOneWidget);
     expect(h.matches(), ['2 L leite']);
 
-    await h.tap(find.widgetWithText(CesItemTile, 'leite'));
+    await h.tap(h.suggestedTag('leite'));
 
     expect(find.text('Edit item'), findsOneWidget);
     expect(h.textInField('Name'), 'leite');

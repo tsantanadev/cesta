@@ -179,12 +179,15 @@ class CesBackButton extends StatelessWidget {
 }
 
 /// The search field of Add items (Figma "Field" 4:273): a 52 dp white pill
-/// with a Folha outline and a magnifying glass.
+/// with a Folha outline, a magnifying glass and a [placeholder]. The
+/// keyboard's action key runs [onSubmitted] and leaves the keyboard open, so
+/// the Member can type the next Item.
 class CesSearchField extends StatelessWidget {
   const CesSearchField({
     super.key,
     required this.controller,
     required this.label,
+    this.placeholder,
     this.onChanged,
     this.onSubmitted,
     this.autofocus = false,
@@ -194,6 +197,9 @@ class CesSearchField extends StatelessWidget {
 
   /// What the field is, for screen readers.
   final String label;
+
+  /// Shown while the field is empty.
+  final String? placeholder;
   final ValueChanged<String>? onChanged;
   final ValueChanged<String>? onSubmitted;
   final bool autofocus;
@@ -219,8 +225,12 @@ class CesSearchField extends StatelessWidget {
                 controller: controller,
                 onChanged: onChanged,
                 onSubmitted: onSubmitted,
+                // Keeps the keyboard open after the action key.
+                onEditingComplete: () {},
                 autofocus: autofocus,
-                textInputAction: TextInputAction.done,
+                // Flutter can't label the key "add" itself; "go" is the
+                // closest the platforms offer.
+                textInputAction: TextInputAction.go,
                 textCapitalization: TextCapitalization.sentences,
                 cursorColor: scheme.primary,
                 style: TextStyle(
@@ -229,7 +239,14 @@ class CesSearchField extends StatelessWidget {
                   fontSize: 17,
                   color: scheme.onSurface,
                 ),
-                decoration: const InputDecoration(
+                decoration: InputDecoration(
+                  hintText: placeholder,
+                  hintStyle: TextStyle(
+                    fontFamily: CestaFonts.family,
+                    fontWeight: FontWeight.w500,
+                    fontSize: 17,
+                    color: scheme.onSurfaceVariant,
+                  ),
                   filled: false,
                   isCollapsed: true,
                   border: InputBorder.none,

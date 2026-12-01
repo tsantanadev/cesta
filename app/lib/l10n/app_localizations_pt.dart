@@ -438,11 +438,6 @@ class AppLocalizationsPt extends AppLocalizations {
   String get unitPack => 'pct';
 
   @override
-  String itemAdded(String item, String list) {
-    return '$item adicionado a $list';
-  }
-
-  @override
   String get itemUndo => 'Desfazer';
 
   @override

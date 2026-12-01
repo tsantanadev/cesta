@@ -3,6 +3,7 @@ import 'dart:ui' show Tristate;
 
 import 'package:cesta/src/app.dart';
 import 'package:cesta/src/db/app_database.dart';
+import 'package:cesta/src/items/add_items_screen.dart' show AddItemsScreen;
 import 'package:cesta/src/items/items_store.dart';
 import 'package:cesta/src/items/list_screen.dart';
 import 'package:cesta/src/lists/lists_screen.dart';
@@ -11,7 +12,7 @@ import 'package:cesta/src/sync/outbox.dart';
 import 'package:cesta/src/ui/components.dart';
 import 'package:drift/drift.dart' show DatabaseConnection;
 import 'package:drift/native.dart';
-import 'package:flutter/services.dart' show MethodCall, MethodChannel, SystemChannels;
+import 'package:flutter/services.dart' show MethodCall, MethodChannel, SystemChannels, TextInputAction;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -265,11 +266,54 @@ class Harness {
 
   /// The tags under Matches on Add items, in order, each as its label reads
   /// ("2 L leite").
-  List<String> matches() => [for (final n in find.semantics.byHint(_open).evaluate()) n.label];
+  List<String> matches() => _labels(_suggestions, _open);
 
   /// The tags from the List's Item history on Add items, in order, each as
   /// its label reads: under Bought before, or under Matches after the List's own.
-  List<String> fromItemHistory() => [for (final n in find.semantics.byHint(_addAgain).evaluate()) n.label];
+  List<String> fromItemHistory() => _labels(_suggestions, _addAgain);
+
+  /// The row of the newest Items to buy above Add items' search field, as
+  /// their tags read, in order (the newest last).
+  List<String> newestItems() => _labels(_newestRow, _open);
+
+  /// The tag of the Item named [name] in Add items' newest-Items row.
+  Finder newestTag(String name) =>
+      find.descendant(of: find.bySemanticsIdentifier(AddItemsScreen.newestRowId), matching: _tile(name));
+
+  /// The tag named [name] under Matches or Bought before on Add items.
+  Finder suggestedTag(String name) =>
+      find.descendant(of: find.bySemanticsIdentifier(AddItemsScreen.suggestionsId), matching: _tile(name));
+
+  Finder _tile(String name) => find.widgetWithText(CesItemTile, name);
+
+  /// Types [name] in Add items' search field and presses the keyboard's add
+  /// action.
+  Future<void> addTyped(String name) async {
+    await search(name);
+    await tester.testTextInput.receiveAction(TextInputAction.go);
+    await tester.pumpAndSettle();
+  }
+
+  /// What the search field on Add items holds.
+  String get searchText => tester
+      .widget<EditableText>(find.descendant(of: find.byType(CesSearchField), matching: find.byType(EditableText)))
+      .controller
+      .text;
+
+  /// The labels of the nodes with a [hint] inside the node identified as [region].
+  static List<String> _labels(String region, Pattern hint) => [
+    for (final n
+        in find.semantics
+            .descendant(
+              of: find.semantics.byPredicate((n) => n.identifier == region),
+              matching: find.semantics.byHint(hint),
+            )
+            .evaluate())
+      n.label,
+  ];
+
+  static const _newestRow = AddItemsScreen.newestRowId;
+  static const _suggestions = AddItemsScreen.suggestionsId;
 
   /// What tapping a tag or a basket row does, as screen readers say it.
   static final _addAgain = RegExp(r'^(Add|Adicionar)$');

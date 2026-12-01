@@ -746,7 +746,7 @@ abstract class AppLocalizations {
   /// **'Uncheck'**
   String get itemUncheck;
 
-  /// Screen reader hint on an Item tag under Matches: tapping it opens that Item instead of adding another.
+  /// Screen reader hint on a tag of an Item on the List, on Add items (under Matches, or in the row of the newest Items): tapping it opens that Item.
   ///
   /// In en, this message translates to:
   /// **'Open'**
@@ -872,13 +872,7 @@ abstract class AppLocalizations {
   /// **'pack'**
   String get unitPack;
 
-  /// Toast after adding an Item; it has an Undo action.
-  ///
-  /// In en, this message translates to:
-  /// **'{item} added to {list}'**
-  String itemAdded(String item, String list);
-
-  /// Toast action that removes the Item just added.
+  /// Toast action that brings back the Item just removed.
   ///
   /// In en, this message translates to:
   /// **'Undo'**
