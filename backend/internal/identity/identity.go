@@ -9,6 +9,7 @@ package identity
 
 import (
 	"context"
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"strings"
@@ -56,18 +57,25 @@ func (e *RateLimitedError) Error() string {
 	return fmt.Sprintf("identity: rate limited; retry in %s", e.Wait)
 }
 
-// Service authenticates, resolves and updates Users.
+// deletedSubjectTTL is how long a deleted User's hashed auth_subject is
+// rejected, covering the maximum 1-hour lifetime of a Firebase ID token.
+const deletedSubjectTTL = time.Hour
+
+// Service authenticates, resolves, updates and deletes Users.
 type Service struct {
 	db       *pgxpool.Pool
 	clock    clock.Clock
 	verifier auth.TokenVerifier
+	deleter  auth.UserDeleter
 	perUser  *ratelimit.Limiter
 }
 
-// NewService returns a Service backed by db that verifies tokens with verifier
-// and limits each User's requests with perUser.
-func NewService(db *pgxpool.Pool, c clock.Clock, verifier auth.TokenVerifier, perUser *ratelimit.Limiter) *Service {
-	return &Service{db: db, clock: c, verifier: verifier, perUser: perUser}
+// NewService returns a Service backed by db that verifies tokens with verifier,
+// deletes provider users with deleter and limits each User's requests with perUser.
+func NewService(
+	db *pgxpool.Pool, c clock.Clock, verifier auth.TokenVerifier, deleter auth.UserDeleter, perUser *ratelimit.Limiter,
+) *Service {
+	return &Service{db: db, clock: c, verifier: verifier, deleter: deleter, perUser: perUser}
 }
 
 // Authenticate returns the User a provider ID token belongs to, creating the
@@ -103,6 +111,13 @@ func (s *Service) resolve(ctx context.Context, id auth.Identity) (User, error) {
 		"SELECT "+userColumns+" FROM users WHERE auth_subject = $1", id.Subject))
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
+		deleted, checkErr := s.isDeletedSubject(ctx, id.Subject)
+		if checkErr != nil {
+			return User{}, checkErr
+		}
+		if deleted {
+			return User{}, ErrUnauthenticated
+		}
 		return s.create(ctx, id)
 	case err != nil:
 		return User{}, fmt.Errorf("identity: find user: %w", err)
@@ -138,6 +153,80 @@ func (s *Service) SetDisplayName(ctx context.Context, userID uuid.UUID, name str
 		UPDATE users SET display_name = $2, display_name_confirmed = true, updated_at = $3
 		WHERE id = $1 RETURNING `+userColumns,
 		userID, name, s.clock.Now()), "set display name")
+}
+
+// Delete permanently removes userID: first from the identity provider (outside
+// any database transaction so a provider failure leaves Postgres untouched),
+// then in one transaction runs beforeDelete, records the SHA-256 hash of the
+// User's auth_subject for deletedSubjectTTL so cached tokens cannot recreate
+// the User, and deletes the User row.
+func (s *Service) Delete(
+	ctx context.Context,
+	userID uuid.UUID,
+	beforeDelete func(ctx context.Context, tx pgx.Tx, userID uuid.UUID, now time.Time) error,
+) error {
+	if s.deleter == nil {
+		return errors.New("identity: user deleter is not configured")
+	}
+	var subject string
+	err := s.db.QueryRow(ctx, "SELECT auth_subject FROM users WHERE id = $1", userID).Scan(&subject)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("identity: find user for delete: %w", err)
+	}
+	if err := s.deleter.DeleteUser(ctx, subject); err != nil {
+		return fmt.Errorf("identity: delete provider user: %w", err)
+	}
+	now := s.clock.Now()
+	hash := subjectHash(subject)
+	err = pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
+		if beforeDelete != nil {
+			if err := beforeDelete(ctx, tx, userID, now); err != nil {
+				return err
+			}
+		}
+		if _, err := tx.Exec(ctx, `
+			INSERT INTO deleted_auth_subjects (subject_hash, expires_at)
+			VALUES ($1, $2)
+			ON CONFLICT (subject_hash) DO UPDATE
+			SET expires_at = GREATEST(deleted_auth_subjects.expires_at, EXCLUDED.expires_at)`,
+			hash, now.Add(deletedSubjectTTL)); err != nil {
+			return fmt.Errorf("identity: record deleted subject: %w", err)
+		}
+		if _, err := tx.Exec(ctx, "DELETE FROM users WHERE id = $1", userID); err != nil {
+			return fmt.Errorf("identity: delete user: %w", err)
+		}
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	return nil
+}
+
+func (s *Service) isDeletedSubject(ctx context.Context, subject string) (bool, error) {
+	var deleted bool
+	if err := s.db.QueryRow(ctx,
+		"SELECT EXISTS (SELECT 1 FROM deleted_auth_subjects WHERE subject_hash = $1 AND expires_at > $2)",
+		subjectHash(subject), s.clock.Now()).Scan(&deleted); err != nil {
+		return false, fmt.Errorf("identity: check deleted subject: %w", err)
+	}
+	return deleted, nil
+}
+
+func subjectHash(subject string) []byte {
+	sum := sha256.Sum256([]byte(subject))
+	return sum[:]
+}
+
+// PurgeDeletedSubjects removes expired deleted_auth_subjects entries as of now.
+func PurgeDeletedSubjects(ctx context.Context, db *pgxpool.Pool, now time.Time) error {
+	if _, err := db.Exec(ctx, "DELETE FROM deleted_auth_subjects WHERE expires_at <= $1", now); err != nil {
+		return fmt.Errorf("identity: purge deleted subjects: %w", err)
+	}
+	return nil
 }
 
 // DisplayNames returns the display name of each of userIDs that exists.

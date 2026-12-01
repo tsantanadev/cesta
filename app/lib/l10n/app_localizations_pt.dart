@@ -657,6 +657,14 @@ class AppLocalizationsPt extends AppLocalizations {
   String get listRemovedFromGeneric => 'Você foi removido de uma lista.';
 
   @override
+  String listDeletedByOwner(String name) {
+    return '“$name” foi excluída pelo dono.';
+  }
+
+  @override
+  String get listDeletedByOwnerGeneric => 'Uma lista foi excluída pelo dono.';
+
+  @override
   String get formerMember => 'ex-membro';
 
   @override
@@ -732,4 +740,67 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get errorOwnerCannotLeave => 'Você é dono desta lista, então não pode sair dela.';
+
+  @override
+  String get accountTitle => 'Conta';
+
+  @override
+  String get accountEdit => 'Editar';
+
+  @override
+  String get accountPrivacyPolicy => 'Política de privacidade';
+
+  @override
+  String get accountDelete => 'Excluir conta';
+
+  @override
+  String get privacyUpdated => 'Atualizada em novembro de 2026';
+
+  @override
+  String get privacyCollectTitle => 'O que coletamos';
+
+  @override
+  String get privacyCollectBody =>
+      'Seu endereço de e-mail, nome de exibição, listas, itens, histórico de itens, participações em listas e hashes criptográficos (SHA-256) dos links de compartilhamento — nunca o token em texto simples.';
+
+  @override
+  String get privacyUseTitle => 'Como usamos seus dados';
+
+  @override
+  String get privacyUseBody =>
+      'Apenas para autenticar sua conta, sincronizar suas listas entre seus dispositivos (inclusive offline) e compartilhá-las com os membros que você escolher. Não exibimos anúncios, não rastreamos você em outros aplicativos e não vendemos seus dados.';
+
+  @override
+  String get privacyStorageTitle => 'Onde seus dados ficam';
+
+  @override
+  String get privacyStorageBody =>
+      'Os dados do aplicativo (dados do usuário, listas, itens, histórico e participações) ficam armazenados em PostgreSQL na Neon e processados no Google Cloud Run, ambos em São Paulo, Brasil. O Firebase Authentication (Google) armazena credenciais de acesso e seu e-mail nos Estados Unidos. Telemetria e logs removem identificadores pessoais como endereço IP e user-agent.';
+
+  @override
+  String get privacyDeleteTitle => 'Exclusão de conta';
+
+  @override
+  String get privacyDeleteBody =>
+      'Você pode excluir sua conta a qualquer momento em Conta → Excluir conta, sem prazo de espera. Seus dados pessoais, conta no Firebase Authentication e todas as listas de que você é dono são apagados permanentemente para todos. Os itens que você adicionou ou marcou em listas de outras pessoas continuam como “ex-membro”, sem o seu nome. Listas excluídas individualmente são apagadas após 30 dias, e links de compartilhamento expiram após 7 dias.';
+
+  @override
+  String get privacyRightsTitle => 'Seus direitos (LGPD)';
+
+  @override
+  String get privacyRightsBody =>
+      'Pela Lei Geral de Proteção de Dados (LGPD — Lei nº 13.709/2018), você pode confirmar o tratamento, acessar ou corrigir seus dados (incluindo alterar seu nome de exibição no aplicativo), pedir anonimização, eliminação ou portabilidade e revogar consentimento. Para dúvidas ou solicitações, escreva para privacy@cesta.tsantana.dev.';
+
+  @override
+  String get deleteAccountTitle => 'Excluir sua conta?';
+
+  @override
+  String get deleteAccountBody =>
+      'Sua conta e seus dados pessoais serão excluídos permanentemente. Os itens que você adicionou às listas de outras pessoas continuam como “ex-membro”.';
+
+  @override
+  String get deleteAccountOwnedListsHeading => 'Estas listas serão excluídas para todos:';
+
+  @override
+  String get errorDeleteAccountUnauthenticated => 'Sua sessão expirou. Entre novamente para excluir sua conta.';
 }

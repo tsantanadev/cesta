@@ -24,3 +24,8 @@ type Identity struct {
 type TokenVerifier interface {
 	Verify(ctx context.Context, token string) (Identity, error)
 }
+
+// UserDeleter deletes a user at the identity provider (Firebase).
+type UserDeleter interface {
+	DeleteUser(ctx context.Context, subject string) error
+}

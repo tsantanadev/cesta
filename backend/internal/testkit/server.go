@@ -78,6 +78,11 @@ func WithMaxMembersPerList(n int) Option {
 	return func(d *app.Deps) { d.MaxMembersPerList = n }
 }
 
+// WithUserDeleter overrides the UserDeleter used by the test server.
+func WithUserDeleter(deleter auth.UserDeleter) Option {
+	return func(d *app.Deps) { d.UserDeleter = deleter }
+}
+
 // WithMeterProvider records the backend's metrics with mp, e.g. one read by an
 // sdkmetric.ManualReader.
 func WithMeterProvider(mp metric.MeterProvider) Option {
@@ -102,6 +107,7 @@ func NewServer(t testing.TB, opts ...Option) *Server {
 		DB:               pool,
 		Logger:           slog.New(telemetry.LogHandler(slog.NewTextHandler(testWriter{t}, nil))),
 		TokenVerifier:    s.tokens,
+		UserDeleter:      s.tokens,
 		Clock:            s.Clock,
 		TrustedProxyHops: 1,
 	}

@@ -30,6 +30,10 @@ enum UserLoadFailure {
   failed,
 }
 
+/// Why deleting the signed-in User's account didn't go through.
+/// [SessionController.deleteAccount] returns null when it did.
+enum DeleteAccountFailure { offline, rateLimited, unauthenticated, failed }
+
 /// The identity provider's session and the signed-in User, which the router
 /// follows.
 ///
@@ -170,6 +174,19 @@ class SessionController extends ChangeNotifier {
   /// session (e.g. to push changes not yet synced).
   Future<void> Function()? beforeSignOut;
 
+  /// Runs while the User is still signed in, just before [deleteAccount] asks
+  /// the server to delete the User (e.g. to stop syncing without flushing the
+  /// outbox).
+  Future<void> Function()? beforeDeleteAccount;
+
+  /// Runs when [deleteAccount] fails while the User is still signed in, so
+  /// anything paused by [beforeDeleteAccount] (such as syncing) can resume.
+  void Function()? onDeleteAccountFailed;
+
+  /// Runs after [deleteAccount] succeeds and wipes local data, before signing
+  /// out (e.g. to clear in-memory state such as a kept deep link).
+  void Function()? onAccountDeleted;
+
   Future<void> signOut() async {
     try {
       await beforeSignOut?.call();
@@ -177,6 +194,57 @@ class SessionController extends ChangeNotifier {
       // Best effort: signing out goes on.
     }
     await _auth.signOut();
+  }
+
+  /// Permanently deletes the signed-in User on the server, wipes all local
+  /// user data, and signs out. Returns null on success, or why it failed with
+  /// the session and local data kept intact.
+  Future<DeleteAccountFailure?> deleteAccount() async {
+    final session = _session;
+    if (session == null) return DeleteAccountFailure.unauthenticated;
+    try {
+      await beforeDeleteAccount?.call();
+    } catch (_) {
+      // Best effort: proceed to request deletion.
+    }
+    DeleteAccountFailure? failure;
+    try {
+      switch (await _api.deleteMe()) {
+        case DeleteMe204():
+          failure = null;
+        case DeleteMe401():
+          failure = DeleteAccountFailure.unauthenticated;
+        case DeleteMe429():
+          failure = DeleteAccountFailure.rateLimited;
+        case DeleteMe500():
+          failure = DeleteAccountFailure.failed;
+      }
+    } on DioException catch (e) {
+      failure = isOffline(e) ? DeleteAccountFailure.offline : DeleteAccountFailure.failed;
+    } catch (_) {
+      failure = DeleteAccountFailure.failed;
+    }
+    if (failure != null) {
+      if (_session?.uid == session.uid) onDeleteAccountFailed?.call();
+      return failure;
+    }
+    await _db.clearAllUserData();
+    onAccountDeleted?.call();
+    try {
+      await _auth.signOut();
+    } catch (_) {
+      // The server already deleted the User; finish signing out locally even
+      // if the identity provider throws.
+    }
+    if (_status != SessionStatus.signedOut || _session != null || _user != null) {
+      _session = null;
+      _user = null;
+      _loadingUser = false;
+      _userLoadFailure = null;
+      _status = SessionStatus.signedOut;
+      notifyListeners();
+    }
+    return null;
   }
 
   Future<void> _keep(AuthSession session, User user) async {

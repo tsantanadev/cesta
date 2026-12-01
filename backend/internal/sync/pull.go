@@ -82,9 +82,10 @@ type TombstoneReason string
 
 // The reasons a List tombstone is emitted.
 const (
-	TombstoneReasonDeleted TombstoneReason = "deleted"
-	TombstoneReasonRemoved TombstoneReason = "removed"
-	TombstoneReasonLeft    TombstoneReason = "left"
+	TombstoneReasonDeleted        TombstoneReason = "deleted"
+	TombstoneReasonDeletedByOwner TombstoneReason = "deleted_by_owner"
+	TombstoneReasonRemoved        TombstoneReason = "removed"
+	TombstoneReasonLeft           TombstoneReason = "left"
 )
 
 // Tombstone tells a device to drop something it may hold.
@@ -195,12 +196,20 @@ func (s *Service) Pull(ctx context.Context, userID uuid.UUID, cursorText string,
 	return out, nil
 }
 
+// listLoss is a List the User stopped seeing outside the live lists query
+// (an ended membership or a List hard-deleted by its Owner's account deletion).
+type listLoss struct {
+	pos    position
+	listID uuid.UUID
+	reason TombstoneReason
+}
+
 // streamEntry is one item in the merged pull stream: either a List/Item change
-// or an ended membership tombstone.
+// or a historical List-loss tombstone.
 type streamEntry struct {
 	pos    position
 	change *lists.Change
-	ended  *membership.Ended
+	loss   *listLoss
 }
 
 func (p position) after(other position) bool {
@@ -210,13 +219,54 @@ func (p position) after(other position) bool {
 	return bytes.Compare(p.id[:], other.id[:]) > 0
 }
 
-// mergeStream merges already-sorted changes and ended memberships in (seq, id) order.
-func mergeStream(changes []lists.Change, ended []membership.Ended, from position, includeEnded bool) []streamEntry {
-	var filtered []membership.Ended
-	if includeEnded {
-		for _, e := range ended {
-			if (position{seq: e.Seq, id: e.ListID}).after(from) {
-				filtered = append(filtered, e)
+// mergeLosses merges already-sorted ended memberships and Owner-deleted List
+// tombstones in (seq, id) order.
+func mergeLosses(ended []membership.Ended, deletedLists []lists.DeletedListTombstone) ([]listLoss, error) {
+	out := make([]listLoss, 0, len(ended)+len(deletedLists))
+	i, j := 0, 0
+	for i < len(ended) && j < len(deletedLists) {
+		ep := position{seq: ended[i].Seq, id: ended[i].ListID}
+		dp := position{seq: deletedLists[j].Seq, id: deletedLists[j].ListID}
+		if dp.after(ep) {
+			reason, err := tombstoneReason(ended[i].Reason)
+			if err != nil {
+				return nil, err
+			}
+			out = append(out, listLoss{pos: ep, listID: ended[i].ListID, reason: reason})
+			i++
+		} else {
+			out = append(out, listLoss{pos: dp, listID: deletedLists[j].ListID, reason: TombstoneReasonDeletedByOwner})
+			j++
+		}
+	}
+	for ; i < len(ended); i++ {
+		reason, err := tombstoneReason(ended[i].Reason)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, listLoss{
+			pos:    position{seq: ended[i].Seq, id: ended[i].ListID},
+			listID: ended[i].ListID,
+			reason: reason,
+		})
+	}
+	for ; j < len(deletedLists); j++ {
+		out = append(out, listLoss{
+			pos:    position{seq: deletedLists[j].Seq, id: deletedLists[j].ListID},
+			listID: deletedLists[j].ListID,
+			reason: TombstoneReasonDeletedByOwner,
+		})
+	}
+	return out, nil
+}
+
+// mergeStream merges already-sorted changes and List losses in (seq, id) order.
+func mergeStream(changes []lists.Change, losses []listLoss, from position, includeLosses bool) []streamEntry {
+	var filtered []listLoss
+	if includeLosses {
+		for _, l := range losses {
+			if l.pos.after(from) {
+				filtered = append(filtered, l)
 			}
 		}
 	}
@@ -224,14 +274,14 @@ func mergeStream(changes []lists.Change, ended []membership.Ended, from position
 	i, j := 0, 0
 	for i < len(changes) && j < len(filtered) {
 		cp := position{seq: changes[i].Seq, id: changes[i].ID}
-		ep := position{seq: filtered[j].Seq, id: filtered[j].ListID}
-		if ep.after(cp) {
+		lp := filtered[j].pos
+		if lp.after(cp) {
 			c := changes[i]
 			out = append(out, streamEntry{pos: cp, change: &c})
 			i++
 		} else {
-			e := filtered[j]
-			out = append(out, streamEntry{pos: ep, ended: &e})
+			l := filtered[j]
+			out = append(out, streamEntry{pos: lp, loss: &l})
 			j++
 		}
 	}
@@ -240,16 +290,16 @@ func mergeStream(changes []lists.Change, ended []membership.Ended, from position
 		out = append(out, streamEntry{pos: position{seq: c.Seq, id: c.ID}, change: &c})
 	}
 	for ; j < len(filtered); j++ {
-		e := filtered[j]
-		out = append(out, streamEntry{pos: position{seq: e.Seq, id: e.ListID}, ended: &e})
+		l := filtered[j]
+		out = append(out, streamEntry{pos: l.pos, loss: &l})
 	}
 	return out
 }
 
 // pull reads, inside tx, the changes past from that userID should see: the
 // Lists they joined (package membership), those Lists' changes (package
-// lists), ended memberships (except on an initial pull), and the names of the
-// Users the Items mention (package identity).
+// lists), ended memberships and Owner-deleted List tombstones (except on an
+// initial pull), and the names of the Users the Items mention (package identity).
 func (s *Service) pull(
 	ctx context.Context, tx pgx.Tx, userID uuid.UUID, from cursor, limit int,
 ) (Changes, error) {
@@ -261,11 +311,19 @@ func (s *Service) pull(
 	if err != nil {
 		return Changes{}, err
 	}
+	deletedLists, err := s.lists.DeletedListTombstonesIn(ctx, tx, userID)
+	if err != nil {
+		return Changes{}, err
+	}
+	losses, err := mergeLosses(ended, deletedLists)
+	if err != nil {
+		return Changes{}, err
+	}
 	changes, err := s.lists.ChangesIn(ctx, tx, joined, from.pos.seq, from.pos.id, limit+1)
 	if err != nil {
 		return Changes{}, err
 	}
-	entries := mergeStream(changes, ended, from.pos, !from.initial)
+	entries := mergeStream(changes, losses, from.pos, !from.initial)
 	out := Changes{Items: []Item{}, History: []HistoryEntry{}, Tombstones: []Tombstone{}}
 	if len(entries) > limit {
 		entries, out.HasMore = entries[:limit], true
@@ -301,21 +359,25 @@ func (s *Service) pull(
 	last := from.pos
 	for _, entry := range entries {
 		last = entry.pos
-		if entry.ended != nil {
-			reason, err := tombstoneReason(entry.ended.Reason)
-			if err != nil {
-				return Changes{}, err
-			}
-			out.Tombstones = append(out.Tombstones, Tombstone{Type: TombstoneList, ID: entry.ended.ListID, Reason: reason})
+		if entry.loss != nil {
+			out.Tombstones = append(out.Tombstones, Tombstone{
+				Type:   TombstoneList,
+				ID:     entry.loss.listID,
+				Reason: entry.loss.reason,
+			})
 			continue
 		}
 		c := *entry.change
 		switch c.Kind {
 		case lists.ListDeleted:
+			reason := TombstoneReasonDeletedByOwner
+			if c.OwnerID == userID {
+				reason = TombstoneReasonDeleted
+			}
 			out.Tombstones = append(out.Tombstones, Tombstone{
 				Type:   TombstoneList,
 				ID:     c.ID,
-				Reason: TombstoneReasonDeleted,
+				Reason: reason,
 			})
 		case lists.ItemRemoved:
 			out.Tombstones = append(out.Tombstones, Tombstone{Type: TombstoneItem, ID: c.ID, ListID: c.ListID})
@@ -342,10 +404,9 @@ func (s *Service) pull(
 		}
 	}
 	if from.initial && !out.HasMore {
-		for _, e := range ended {
-			ep := position{seq: e.Seq, id: e.ListID}
-			if ep.after(last) {
-				last = ep
+		for _, l := range losses {
+			if l.pos.after(last) {
+				last = l.pos
 			}
 		}
 	}

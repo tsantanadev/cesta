@@ -32,6 +32,7 @@ type Deps struct {
 	DB            *pgxpool.Pool
 	Logger        *slog.Logger
 	TokenVerifier auth.TokenVerifier
+	UserDeleter   auth.UserDeleter
 	// Clock defaults to the system clock.
 	Clock clock.Clock
 	// RateLimits default to DefaultRateLimits.
@@ -69,15 +70,24 @@ var DefaultRateLimits = RateLimits{
 	PerUser: ratelimit.Rule{Burst: 60, Every: 500 * time.Millisecond},
 }
 
-// Purge removes Lists deleted more than lists.RestoreWindow ago and returns how
-// many it removed. `cesta purge` runs it daily in production; Seam 1 runs it
-// through testkit against the fake Clock.
+// Purge removes Lists deleted more than lists.RestoreWindow ago, old
+// deleted_list_tombstones and expired deleted_auth_subjects, and returns how
+// many Lists it removed. `cesta purge` runs it daily in production; Seam 1 runs
+// it through testkit against the fake Clock.
 func Purge(ctx context.Context, d Deps) (int, error) {
 	c := d.Clock
 	if c == nil {
 		c = clock.System{}
 	}
-	return newLists(d, c, membership.NewService(d.DB, d.MaxMembersPerList)).Purge(ctx, c.Now())
+	now := c.Now()
+	n, err := newLists(d, c, membership.NewService(d.DB, d.MaxMembersPerList)).Purge(ctx, now)
+	if err != nil {
+		return 0, err
+	}
+	if err := identity.PurgeDeletedSubjects(ctx, d.DB, now); err != nil {
+		return 0, err
+	}
+	return n, nil
 }
 
 // newLists builds the lists module, the same way for serving and for the purge.
@@ -103,7 +113,7 @@ func New(d Deps) (http.Handler, error) {
 	}
 	members := membership.NewService(d.DB, d.MaxMembersPerList)
 	ls := newLists(d, c, members)
-	users := identity.NewService(d.DB, c, d.TokenVerifier, ratelimit.New(limits.PerUser, c))
+	users := identity.NewService(d.DB, c, d.TokenVerifier, d.UserDeleter, ratelimit.New(limits.PerUser, c))
 	syncService, err := cestasync.NewService(d.DB, c, ls, members, users, mp)
 	if err != nil {
 		return nil, err

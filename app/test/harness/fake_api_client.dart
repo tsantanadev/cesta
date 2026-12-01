@@ -32,6 +32,29 @@ class FakeApiClient implements ApiClient {
   /// Users the fake backend knows, by identity provider uid.
   final _users = <String, User>{};
 
+  /// Identity provider uids whose accounts were deleted; their cached tokens
+  /// are rejected with 401 and can never auto-recreate a User.
+  final _deletedUids = <String>{};
+
+  /// Hard-deleted Lists (from an Owner deleting their account), by surviving
+  /// Editor uid -> (listId -> change seq).
+  final _deletedListTombstones = <String, Map<String, int>>{};
+
+  /// When set (401, 429, or 500), [deleteMe] answers with this status.
+  int? deleteMeStatus;
+
+  /// When set, [deleteMe] waits for this completer before answering.
+  Completer<void>? slowDeleteMe;
+
+  /// How many times [deleteMe] has been called.
+  int deleteMeCalls = 0;
+
+  /// The signed-in identity if valid and not deleted; null otherwise.
+  FakeIdentity? get _caller {
+    final identity = auth.current;
+    return identity == null || _deletedUids.contains(identity.uid) ? null : identity;
+  }
+
   /// The health the fake backend reports.
   Health health;
 
@@ -86,7 +109,7 @@ class FakeApiClient implements ApiClient {
   @override
   Future<GetMeResult> getMe({Map<String, Object?> extra = const {}, CancelToken? cancelToken, Options? options}) async {
     _failIfOffline('/api/me');
-    final identity = auth.current;
+    final identity = _caller;
     if (identity == null) return const GetMe401(_unauthenticated);
     if (rateLimited) return const GetMe429(ApiError(code: ApiErrorCode.rateLimited, message: 'too many requests'));
     // Like the server: create the User on first sight with a suggested name.
@@ -97,6 +120,59 @@ class FakeApiClient implements ApiClient {
   }
 
   @override
+  Future<DeleteMeResult> deleteMe({
+    Map<String, Object?> extra = const {},
+    CancelToken? cancelToken,
+    Options? options,
+  }) async {
+    deleteMeCalls++;
+    if (slowDeleteMe case final gate?) await gate.future;
+    _failIfOffline('/api/me');
+    if (failure case final failure?) throw failure;
+    final identity = _caller;
+    if (identity == null || deleteMeStatus == 401) return const DeleteMe401(_unauthenticated);
+    if (rateLimited || deleteMeStatus == 429) return DeleteMe429(_error(ApiErrorCode.rateLimited));
+    if (deleteMeStatus == 500) return DeleteMe500(_error(ApiErrorCode.internal));
+    _deleteUser(identity.uid);
+    return const DeleteMe204();
+  }
+
+  /// Deletes [identity]'s account behind the app's back, mirroring
+  /// `DELETE /api/me`: hard-deletes owned Lists (recording `deletedByOwner`
+  /// tombstones for active Editors of live Lists and preserving existing
+  /// tombstones for already soft-deleted owned Lists), removes memberships on
+  /// other Lists and renumbers mentions so surviving Members pull
+  /// `formerMember: true`, removes the User, and revokes their identity.
+  void deleteUserNow(FakeIdentity identity) => _deleteUser(identity.uid);
+
+  void _deleteUser(String uid) {
+    final owned = [
+      for (final l in _lists.values)
+        if (l.ownerUid == uid) l,
+    ];
+    for (final l in owned) {
+      final seq = l.deletedAt == null ? ++_changeSeq : (l.deletedSeq ?? 0);
+      for (final memberUid in l.members.keys) {
+        if (memberUid == uid) continue;
+        (_deletedListTombstones[memberUid] ??= {})[l.id] = seq;
+      }
+      _items.removeWhere((_, item) => item.listId == l.id);
+      _history.removeWhere((h) => h.listId == l.id);
+      _shareLinks.removeWhere((s) => s.listId == l.id);
+      _lists.remove(l.id);
+    }
+    for (final l in _lists.values) {
+      if (l.members.remove(uid) != null) _renumberMentions(l.id, uid);
+      l.endedMembers.remove(uid);
+      l.memberJoinedSeq.remove(uid);
+    }
+    _users.remove(uid);
+    _deletedUids.add(uid);
+    _deletedListTombstones.remove(uid);
+    auth.removeIdentity(uid);
+  }
+
+  @override
   Future<UpdateMeResult> updateMe({
     Map<String, Object?> extra = const {},
     CancelToken? cancelToken,
@@ -104,7 +180,7 @@ class FakeApiClient implements ApiClient {
     required UserUpdate body,
   }) async {
     _failIfOffline('/api/me');
-    final identity = auth.current;
+    final identity = _caller;
     final user = identity == null ? null : _users[identity.uid];
     if (identity == null || user == null) return const UpdateMe401(_unauthenticated);
     if (rateLimited) {
@@ -300,7 +376,7 @@ class FakeApiClient implements ApiClient {
     Options? options,
   }) async {
     _failIfOffline('/api/lists');
-    final identity = auth.current;
+    final identity = _caller;
     if (identity == null || listListsStatus == 401) return const ListLists401(_unauthenticated);
     if (listListsStatus == 429) return ListLists429(_error(ApiErrorCode.rateLimited));
     final mine = _lists.values.where((l) => l.deletedAt == null && l.isMember(identity.uid)).toList()
@@ -383,12 +459,15 @@ class FakeApiClient implements ApiClient {
     required String listId,
   }) async {
     _failIfOffline('/api/lists/$listId');
-    final identity = auth.current;
+    final identity = _caller;
     if (identity == null) return const DeleteList401(_unauthenticated);
     final l = _visible(listId, identity.uid);
     if (l == null) return DeleteList404(_error(ApiErrorCode.listNotFound));
     if (l.ownerUid != identity.uid) return DeleteList403(_error(ApiErrorCode.notListOwner));
-    l.deletedAt ??= DateTime.now().toUtc();
+    if (l.deletedAt == null) {
+      l.deletedAt = DateTime.now().toUtc();
+      l.deletedSeq = ++_changeSeq;
+    }
     return DeleteList200(_deleted(l));
   }
 
@@ -601,6 +680,9 @@ class FakeApiClient implements ApiClient {
     updatedAt: i.addedAt,
   );
 
+  /// How many times [pushMutations] was called.
+  int pushAttempts = 0;
+
   @override
   Future<PushMutationsResult> pushMutations({
     Map<String, Object?> extra = const {},
@@ -608,8 +690,9 @@ class FakeApiClient implements ApiClient {
     Options? options,
     required PushRequest body,
   }) async {
+    pushAttempts++;
     _failIfOffline('/api/sync/push');
-    final identity = auth.current;
+    final identity = _caller;
     if (identity == null) return const PushMutations401(_unauthenticated);
     // Read the request as the server would: from the JSON on the wire.
     body = PushRequest.fromJson(_wire(body.toJson()));
@@ -643,12 +726,15 @@ class FakeApiClient implements ApiClient {
     final applied = MutationResult(mutationId: m.id, status: MutationResultStatus.applied);
     if (rejectMutations case final code? when rejectOnly?.contains(m.type) ?? true) return rejected(code);
     final fields = m.fields ?? const ItemFields();
+    bool hasDeletedListTombstone(String? listId) =>
+        listId != null && (_deletedListTombstones[identity.uid]?.containsKey(listId) ?? false);
     switch (m.type) {
       case MutationType.itemCreate:
         final listId = m.listId;
         if (listId != null && (_lists[listId]?.isFormerMember(identity.uid) ?? false)) {
           return rejected(ApiErrorCode.notAMember);
         }
+        if (hasDeletedListTombstone(listId)) return rejected(ApiErrorCode.listDeleted);
         final list = listId == null ? null : _visible(listId, identity.uid);
         if (listId == null || list == null) return rejected(ApiErrorCode.listNotFound);
         if (list.deletedAt != null) return rejected(ApiErrorCode.listDeleted);
@@ -675,7 +761,10 @@ class FakeApiClient implements ApiClient {
         if (item != null && (_lists[item.listId]?.isFormerMember(identity.uid) ?? false)) {
           return rejected(ApiErrorCode.notAMember);
         }
-        if (item == null || _visible(item.listId, identity.uid) == null) return rejected(ApiErrorCode.itemNotFound);
+        if (hasDeletedListTombstone(m.listId)) return rejected(ApiErrorCode.listDeleted);
+        final list = item == null ? null : _visible(item.listId, identity.uid);
+        if (item == null || list == null) return rejected(ApiErrorCode.itemNotFound);
+        if (list.deletedAt != null) return rejected(ApiErrorCode.listDeleted);
         if (item.deleted) return rejected(ApiErrorCode.itemDeleted);
         if (m.type == MutationType.itemDelete) {
           item.deleted = true;
@@ -697,7 +786,10 @@ class FakeApiClient implements ApiClient {
         if (item != null && (_lists[item.listId]?.isFormerMember(identity.uid) ?? false)) {
           return rejected(ApiErrorCode.notAMember);
         }
-        if (item == null || _visible(item.listId, identity.uid) == null) return rejected(ApiErrorCode.itemNotFound);
+        if (hasDeletedListTombstone(m.listId)) return rejected(ApiErrorCode.listDeleted);
+        final list = item == null ? null : _visible(item.listId, identity.uid);
+        if (item == null || list == null) return rejected(ApiErrorCode.itemNotFound);
+        if (list.deletedAt != null) return rejected(ApiErrorCode.listDeleted);
         if (item.cleared) return applied; // cleared already, e.g. on another phone: nothing more to record
         if (item.deleted) return rejected(ApiErrorCode.itemDeleted);
         if (item.checkedAt == null) return rejected(ApiErrorCode.itemNotChecked);
@@ -715,7 +807,7 @@ class FakeApiClient implements ApiClient {
     int? limit,
   }) async {
     _failIfOffline('/api/sync/pull');
-    final identity = auth.current;
+    final identity = _caller;
     if (identity == null) return const PullChanges401(_unauthenticated);
     final initial = cursor == null;
     final since = initial ? 0 : int.parse(cursor);
@@ -749,10 +841,17 @@ class FakeApiClient implements ApiClient {
               if (l.endedMembers[identity.uid] case final e? when e.seq > since)
                 (listId: l.id, reason: e.reason, seq: e.seq),
           ];
+    final ownerDeleted = !lastPage
+        ? const <({String listId, int seq})>[]
+        : [
+            for (final e in (_deletedListTombstones[identity.uid] ?? const <String, int>{}).entries)
+              if (e.value > since) (listId: e.key, seq: e.value),
+          ];
     final last = [
       if (page.isNotEmpty) page.last.seq,
       for (final l in deleted) l.deletedSeq!,
       for (final e in ended) e.seq,
+      for (final d in ownerDeleted) d.seq,
       since,
     ].reduce(math.max);
     final answer = PullChanges200(
@@ -765,10 +864,19 @@ class FakeApiClient implements ApiClient {
         tombstones: [
           for (final i in items.where((i) => i.deleted))
             Tombstone(type: TombstoneType.item, id: i.id, listId: i.listId),
-          for (final l in deleted) Tombstone(type: TombstoneType.list, id: l.id, reason: TombstoneReason.deleted),
-          // Like the server, an initial pull (no cursor) omits past ended-membership tombstones.
-          if (!initial)
+          for (final l in deleted)
+            Tombstone(
+              type: TombstoneType.list,
+              id: l.id,
+              reason: l.ownerUid == identity.uid ? TombstoneReason.deleted : TombstoneReason.deletedByOwner,
+            ),
+          // Like the server, an initial pull (no cursor) omits past ended-membership
+          // and Owner-deleted List tombstones.
+          if (!initial) ...[
             for (final e in ended) Tombstone(type: TombstoneType.list, id: e.listId, reason: e.reason),
+            for (final d in ownerDeleted)
+              Tombstone(type: TombstoneType.list, id: d.listId, reason: TombstoneReason.deletedByOwner),
+          ],
         ],
         cursor: '$last',
         hasMore: !lastPage,

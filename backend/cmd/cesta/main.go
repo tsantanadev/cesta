@@ -213,6 +213,7 @@ func serve(ctx context.Context, logger *slog.Logger) error {
 		DB:                pool,
 		Logger:            logger,
 		TokenVerifier:     firebase.NewVerifier(projectID),
+		UserDeleter:       firebase.NewDeleter(projectID),
 		TrustedProxyHops:  hops,
 		RateLimits:        limits,
 		PublicHost:        publicHost,

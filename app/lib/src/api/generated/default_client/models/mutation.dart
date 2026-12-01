@@ -12,7 +12,7 @@ class Mutation {
     /// The Item's ID, chosen by the client on item_create.
     required this.entityId,
 
-    /// Required on item_create; ignored otherwise.
+    /// Required on item_create; optional on other mutations (used to report list_deleted if the List was deleted).
     this.listId,
 
     /// The fields a mutation sets. On item_update only the fields present change; sending null clears an optional field. checked true marks the Item bought by the pushing User at receipt time; false unchecks it.
@@ -42,7 +42,7 @@ class Mutation {
   /// The Item's ID, chosen by the client on item_create.
   final String entityId;
 
-  /// Required on item_create; ignored otherwise.
+  /// Required on item_create; optional on other mutations (used to report list_deleted if the List was deleted).
   final String? listId;
 
   /// The fields a mutation sets. On item_update only the fields present change; sending null clears an optional field. checked true marks the Item bought by the pushing User at receipt time; false unchecks it.

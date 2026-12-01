@@ -279,6 +279,13 @@ func (s *Service) lockForItems(ctx context.Context, tx pgx.Tx, userID, listID uu
 	err := tx.QueryRow(ctx, "SELECT deleted_at FROM lists WHERE id = $1 FOR UPDATE", listID).Scan(&deletedAt)
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
+		deleted, checkErr := s.HasDeletedListTombstoneIn(ctx, tx, userID, listID)
+		if checkErr != nil {
+			return checkErr
+		}
+		if deleted {
+			return ErrDeleted
+		}
 		return ErrNotFound
 	case err != nil:
 		return wrap("lock for items", err)

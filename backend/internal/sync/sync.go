@@ -68,7 +68,8 @@ type Mutation struct {
 	ID       uuid.UUID
 	Type     MutationType
 	EntityID uuid.UUID
-	// ListID is required on ItemCreate and ignored otherwise.
+	// ListID is required on ItemCreate; optional on other mutations (used to
+	// report ReasonListDeleted if the List was deleted).
 	ListID uuid.UUID
 	// Fields are what ItemCreate and ItemUpdate set; Checked true marks the
 	// Item bought by the pushing User at receipt time.
@@ -251,6 +252,15 @@ func (s *Service) apply(ctx context.Context, tx pgx.Tx, userID uuid.UUID, m Muta
 		err = s.lists.ClearItem(ctx, tx, userID, m.EntityID, now)
 	default:
 		return rejected(ReasonInvalidRequest, fmt.Sprintf("unknown mutation type %q", m.Type)), nil
+	}
+	if m.ListID != uuid.Nil && (errors.Is(err, lists.ErrNotFound) || errors.Is(err, lists.ErrItemNotFound)) {
+		deleted, checkErr := s.lists.HasDeletedListTombstoneIn(ctx, tx, userID, m.ListID)
+		if checkErr != nil {
+			return Result{}, checkErr
+		}
+		if deleted {
+			err = lists.ErrDeleted
+		}
 	}
 	return result(err)
 }

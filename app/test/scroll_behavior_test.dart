@@ -45,7 +45,7 @@ void main() {
 
       // Display name screen (CesFormScaffold)
       await h.openUserMenu();
-      await tester.tap(find.text('Change display name'));
+      await tester.tap(find.text('Edit'));
       await tester.pumpAndSettle();
       await expectNoSwipeDownMovement(tester, find.text('Save'));
 

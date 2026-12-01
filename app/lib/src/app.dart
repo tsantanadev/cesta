@@ -59,6 +59,7 @@ class _CestaAppState extends State<CestaApp> {
   late final ItemsStore _items;
   late final SyncEngine _sync;
   late final Members _members;
+  late final PendingLink _pending;
   late final GoRouter _router;
   late final StreamSubscription<RejectedChange> _rejections;
   late final StreamSubscription<ListsChanged> _listsChanged;
@@ -73,13 +74,16 @@ class _CestaAppState extends State<CestaApp> {
     _items = ItemsStore(widget.database, _outbox);
     _sync = SyncEngine(api: widget.api, db: widget.database, items: _items, outbox: _outbox, network: widget.network);
     _members = Members(api: widget.api, db: widget.database, outbox: _outbox, lists: _lists);
+    _pending = PendingLink(widget.database);
+    unawaited(_pending.restore());
     _session
       ..beforeSignOut = _beforeSignOut
+      ..beforeDeleteAccount = _beforeDeleteAccount
+      ..onDeleteAccountFailed = _onDeleteAccountFailed
+      ..onAccountDeleted = _pending.clear
       ..addListener(_followSession);
     _rejections = _sync.rejections.listen(_tellRejected);
     _listsChanged = _sync.listsChanged.listen(_onListsChanged);
-    final pending = PendingLink(widget.database);
-    unawaited(pending.restore());
     _router = buildRouter(
       session: _session,
       lists: _lists,
@@ -88,7 +92,7 @@ class _CestaAppState extends State<CestaApp> {
       auth: widget.auth,
       api: widget.api,
       database: widget.database,
-      pending: pending,
+      pending: _pending,
       sharing: Sharing(api: widget.api, db: widget.database),
       members: _members,
       initialLocation: widget.initialLocation,
@@ -113,17 +117,39 @@ class _CestaAppState extends State<CestaApp> {
     await _sync.flush();
   }
 
+  /// Stops syncing without flushing pending changes and takes away any Toast,
+  /// so no in-flight sync or closing Undo window can push or write back to the
+  /// device during account deletion.
+  Future<void> _beforeDeleteAccount() async {
+    await _sync.stop();
+    _messenger.currentState?.removeCurrentSnackBar();
+  }
+
+  /// Resumes syncing when account deletion failed and the User is still
+  /// signed in.
+  void _onDeleteAccountFailed() {
+    if (_session.status == SessionStatus.signedIn && _session.user != null) {
+      _sync.start();
+    }
+  }
+
   /// The context of the router's navigator, once it is built.
   BuildContext? get _routerContext => _router.routerDelegate.navigatorKey.currentContext;
 
   /// Updates the Lists screen, leaves any open screen of a gone List, and
-  /// announces removals (Figma "19 Removed from list").
+  /// announces removals (Figma "19 Removed from list") and Owner deletions
+  /// (Figma "22 List deleted by owner").
   void _onListsChanged(ListsChanged change) {
     _lists.changed(gone: change.goneIds, toBuy: change.toBuy);
     if (change.gone.isEmpty) return;
     _leaveGoneList(change.goneIds);
     for (final g in change.gone) {
-      if (g.reason == TombstoneReason.removed) _toastRemoved(g.name);
+      switch (g.reason) {
+        case TombstoneReason.removed || TombstoneReason.deletedByOwner:
+          _toastListGone(g.reason, g.name);
+        case TombstoneReason.deleted || TombstoneReason.left:
+          break;
+      }
     }
   }
 
@@ -142,11 +168,17 @@ class _CestaAppState extends State<CestaApp> {
     _router.go(Routes.home);
   }
 
-  void _toastRemoved(String? listName) {
+  void _toastListGone(TombstoneReason reason, String? listName) {
     final messenger = _messenger.currentState;
     if (messenger == null) return;
     final l10n = AppLocalizations.of(messenger.context);
-    showCesToastOn(messenger, message: listName != null ? l10n.listRemovedFrom(listName) : l10n.listRemovedFromGeneric);
+    final message = switch (reason) {
+      TombstoneReason.removed => listName != null ? l10n.listRemovedFrom(listName) : l10n.listRemovedFromGeneric,
+      TombstoneReason.deletedByOwner =>
+        listName != null ? l10n.listDeletedByOwner(listName) : l10n.listDeletedByOwnerGeneric,
+      TombstoneReason.deleted || TombstoneReason.left => null,
+    };
+    if (message != null) showCesToastOn(messenger, message: message);
   }
 
   /// Clears the Checked Items of List [listId] as the signed-in User.

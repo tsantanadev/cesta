@@ -1,8 +1,12 @@
+import 'dart:async' show unawaited;
 import 'dart:ui' show Tristate;
 
 import 'package:cesta/src/app.dart';
 import 'package:cesta/src/db/app_database.dart';
 import 'package:cesta/src/items/items_store.dart';
+import 'package:cesta/src/items/list_screen.dart';
+import 'package:cesta/src/lists/lists_screen.dart';
+import 'package:cesta/src/session/session_controller.dart';
 import 'package:cesta/src/sync/outbox.dart';
 import 'package:cesta/src/ui/components.dart';
 import 'package:drift/drift.dart' show DatabaseConnection;
@@ -163,14 +167,12 @@ class Harness {
     await tester.pumpAndSettle();
   }
 
-  /// Starts the app and opens Recently deleted from the User menu.
+  /// Starts the app and opens Recently deleted from the Account screen.
   Future<void> openRecentlyDeleted({Locale locale = english}) async {
     await pumpApp(locale: locale);
     final inEnglish = locale == english;
-    await tester.tap(find.byTooltip(inEnglish ? 'User menu' : 'Menu do usuário'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text(inEnglish ? 'Recently deleted' : 'Excluídas recentemente'));
-    await tester.pumpAndSettle();
+    await openAccount(locale: locale);
+    await tap(find.text(inEnglish ? 'Recently deleted' : 'Excluídas recentemente'));
   }
 
   /// Deletes the List named [name] from its options.
@@ -233,16 +235,15 @@ class Harness {
     await tap(find.text('Continue with Google'));
   }
 
-  Future<void> openUserMenu() async {
-    await tester.tap(find.byTooltip('User menu'));
-    await tester.pumpAndSettle();
-  }
+  /// Opens Account (08) from the Lists screen avatar.
+  Future<void> openAccount({Locale locale = english}) => tap(find.byTooltip(locale == english ? 'Account' : 'Conta'));
 
-  /// Signs out from the User menu.
+  Future<void> openUserMenu() => openAccount();
+
+  /// Signs out from the Account screen.
   Future<void> signOut() async {
-    await openUserMenu();
-    await tester.tap(find.text('Sign out'));
-    await tester.pumpAndSettle();
+    await openAccount();
+    await tap(find.text('Sign out'));
   }
 
   /// Opens the List named [name] from the Lists screen.
@@ -338,6 +339,34 @@ class Harness {
 
   /// From a List's screen, opens Share list (06).
   Future<void> openShareList() => tap(find.byTooltip('Share list'));
+
+  /// The live [SessionController] of the running app.
+  SessionController get session => find.byType(ListsScreen).evaluate().isNotEmpty
+      ? tester.widget<ListsScreen>(find.byType(ListsScreen)).session
+      : tester.widget<ListScreen>(find.byType(ListScreen)).session;
+
+  /// Calls [SessionController.deleteAccount] from a frame callback (the same
+  /// zone a widget tap runs in) and pumps until it finishes and settles.
+  Future<DeleteAccountFailure?> deleteAccount() async {
+    DeleteAccountFailure? failure;
+    var done = false;
+    final target = session;
+    tester.binding.addPostFrameCallback((_) {
+      unawaited(
+        target.deleteAccount().then((f) {
+          failure = f;
+          done = true;
+        }),
+      );
+    });
+    tester.binding.scheduleFrame();
+    for (var i = 0; i < 50 && !done; i++) {
+      await tester.pump(const Duration(milliseconds: 10));
+    }
+    if (!done) fail('deleteAccount did not finish after 50 pumps');
+    await tester.pumpAndSettle();
+    return failure;
+  }
 
   /// The text in the field labelled [label].
   String textInField(String label) => fieldController(tester, label).text;

@@ -12,7 +12,7 @@ class Tombstone {
     /// Present when type is item.
     this.listId,
 
-    /// Present when type is list: why the User can no longer see the List (deleted by the Owner, removed by the Owner, or left by the User).
+    /// Present when type is list: why the User can no longer see the List (deleted by the User as Owner, deleted by the List's Owner for an Editor, removed by the Owner, or left by the User).
     this.reason,
     this.additionalProperties = const {},
   });
@@ -36,7 +36,7 @@ class Tombstone {
   /// Present when type is item.
   final String? listId;
 
-  /// Present when type is list: why the User can no longer see the List (deleted by the Owner, removed by the Owner, or left by the User).
+  /// Present when type is list: why the User can no longer see the List (deleted by the User as Owner, deleted by the List's Owner for an Editor, removed by the Owner, or left by the User).
   final TombstoneReason? reason;
 
   static const _knownKeys = <String>{"type", "id", "listId", "reason"};

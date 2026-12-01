@@ -139,7 +139,12 @@ class CesAvatar extends StatelessWidget {
         child: Text(
           initials,
           textScaler: TextScaler.noScaling,
-          style: TextStyle(fontFamily: CestaFonts.family, fontWeight: FontWeight.w700, fontSize: 12, color: ink),
+          style: TextStyle(
+            fontFamily: CestaFonts.family,
+            fontWeight: FontWeight.w700,
+            fontSize: size >= 48 ? 20 : 12,
+            color: ink,
+          ),
         ),
       ),
     );

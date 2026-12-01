@@ -1190,6 +1190,18 @@ abstract class AppLocalizations {
   /// **'You were removed from a list.'**
   String get listRemovedFromGeneric;
 
+  /// Toast (Figma 22): the Owner deleted this List or their account.
+  ///
+  /// In en, this message translates to:
+  /// **'“{name}” was deleted by its owner.'**
+  String listDeletedByOwner(String name);
+
+  /// Toast (Figma 22): the Owner deleted a List whose name is not cached on the device.
+  ///
+  /// In en, this message translates to:
+  /// **'A list was deleted by its owner.'**
+  String get listDeletedByOwnerGeneric;
+
   /// Shown instead of a display name inside 'Added by ...' / 'Checked by ...' when that User is no longer a Member of the List.
   ///
   /// In en, this message translates to:
@@ -1303,6 +1315,120 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'You own this list, so you can’t leave it.'**
   String get errorOwnerCannotLeave;
+
+  /// Title of the Account screen (08) and tooltip of the avatar button on Your Lists.
+  ///
+  /// In en, this message translates to:
+  /// **'Account'**
+  String get accountTitle;
+
+  /// Pill button on the Account User card that opens the display name screen.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit'**
+  String get accountEdit;
+
+  /// Account screen row that opens the in-app Privacy policy screen (21).
+  ///
+  /// In en, this message translates to:
+  /// **'Privacy policy'**
+  String get accountPrivacyPolicy;
+
+  /// Destructive action on the Account screen (08) and Delete account sheet (20).
+  ///
+  /// In en, this message translates to:
+  /// **'Delete account'**
+  String get accountDelete;
+
+  /// Subtitle under the Privacy policy title (21) showing when it was last updated.
+  ///
+  /// In en, this message translates to:
+  /// **'Updated November 2026'**
+  String get privacyUpdated;
+
+  /// Privacy policy section heading.
+  ///
+  /// In en, this message translates to:
+  /// **'What we collect'**
+  String get privacyCollectTitle;
+
+  /// Privacy policy section describing collected data.
+  ///
+  /// In en, this message translates to:
+  /// **'Your email address, display name, Lists, Items, Item history, Memberships, and cryptographic hashes (SHA-256) of Share links — never the plaintext share token.'**
+  String get privacyCollectBody;
+
+  /// Privacy policy section heading.
+  ///
+  /// In en, this message translates to:
+  /// **'How we use it'**
+  String get privacyUseTitle;
+
+  /// Privacy policy section describing how data is used.
+  ///
+  /// In en, this message translates to:
+  /// **'Only to sign you in, sync your Lists across your devices (including offline), and share them with the Members you choose. We do not show ads, track you across other apps, or sell your data.'**
+  String get privacyUseBody;
+
+  /// Privacy policy section heading.
+  ///
+  /// In en, this message translates to:
+  /// **'Where your data lives'**
+  String get privacyStorageTitle;
+
+  /// Privacy policy section describing storage location and international transfer.
+  ///
+  /// In en, this message translates to:
+  /// **'Application data (User details, Lists, Items, Item history, and Memberships) is stored in PostgreSQL on Neon and processed on Google Cloud Run, both in São Paulo, Brazil. Firebase Authentication (Google) stores sign-in credentials and your email address in the United States. Telemetry and logs strip personal identifiers such as IP address and user-agent.'**
+  String get privacyStorageBody;
+
+  /// Privacy policy section heading.
+  ///
+  /// In en, this message translates to:
+  /// **'Deleting your account'**
+  String get privacyDeleteTitle;
+
+  /// Privacy policy section describing retention and account deletion.
+  ///
+  /// In en, this message translates to:
+  /// **'You can delete your account anytime in Account → Delete account with no waiting period. Your personal data, Firebase Authentication account, and every List you own are permanently deleted for everyone. Items you added or checked on other people’s Lists stay as “former member” without your name. Soft-deleted Lists are purged after 30 days, and Share links expire after 7 days.'**
+  String get privacyDeleteBody;
+
+  /// Privacy policy section heading.
+  ///
+  /// In en, this message translates to:
+  /// **'Your rights (LGPD)'**
+  String get privacyRightsTitle;
+
+  /// Privacy policy section describing LGPD rights and contact email.
+  ///
+  /// In en, this message translates to:
+  /// **'Under Brazil’s General Data Protection Law (LGPD — Law No. 13,709/2018), you can confirm processing, access or correct your data (including changing your display name in the app), request anonymization, deletion, or portability, and revoke consent. Contact privacy@cesta.tsantana.dev for privacy questions or requests.'**
+  String get privacyRightsBody;
+
+  /// Title of the Delete account confirmation bottom sheet (20).
+  ///
+  /// In en, this message translates to:
+  /// **'Delete your account?'**
+  String get deleteAccountTitle;
+
+  /// Body of the Delete account confirmation bottom sheet (20).
+  ///
+  /// In en, this message translates to:
+  /// **'Your account and personal data will be deleted permanently. Items you added to other people’s lists will stay as “former member”.'**
+  String get deleteAccountBody;
+
+  /// Heading of the owned-Lists warning card in the Delete account sheet (20).
+  ///
+  /// In en, this message translates to:
+  /// **'These lists will be deleted for everyone:'**
+  String get deleteAccountOwnedListsHeading;
+
+  /// Shown in the Delete account sheet if the server rejects the session with 401.
+  ///
+  /// In en, this message translates to:
+  /// **'Your session expired. Sign in again to delete your account.'**
+  String get errorDeleteAccountUnauthenticated;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

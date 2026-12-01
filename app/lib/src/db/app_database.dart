@@ -309,16 +309,28 @@ class AppDatabase extends _$AppDatabase {
   Future<String?> readPendingLink() async =>
       (await (select(pendingDeepLink)..where((t) => t.id.equals(1))).getSingleOrNull())?.location;
 
-  /// Forgets every Item, the Item history, cached Members, pending changes, the
-  /// pull cursor and the Share links made here (sign out, or another User
-  /// signing in).
-  Future<void> clearSyncedData() => transaction(() async {
+  Future<void> _deleteSyncedTables() async {
     await delete(madeShareLinks).go();
     await delete(knownListMembers).go();
     await delete(syncedItems).go();
     await delete(syncedHistory).go();
     await delete(outbox).go();
     await delete(syncCursor).go();
+  }
+
+  /// Forgets every Item, the Item history, cached Members, pending changes, the
+  /// pull cursor and the Share links made here (sign out, or another User
+  /// signing in).
+  Future<void> clearSyncedData() => transaction(_deleteSyncedTables);
+
+  /// Forgets all local User data in one transaction (account deletion):
+  /// signed-in User, cached Lists and Members, Items, Item history, outbox,
+  /// pull cursor, Share links, and any pending deep link.
+  Future<void> clearAllUserData() => transaction(() async {
+    await delete(signedInUser).go();
+    await delete(knownLists).go();
+    await _deleteSyncedTables();
+    await delete(pendingDeepLink).go();
   });
 
   /// Forgets what is stored locally for List [listId]: the List, its Items,

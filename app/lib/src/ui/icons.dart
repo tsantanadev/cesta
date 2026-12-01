@@ -29,6 +29,7 @@ abstract final class CesIcons {
   static const back = IconData(0xe138, fontFamily: _regular);
   static const search = IconData(0xe30c, fontFamily: _regular);
   static const share = IconData(0xe408, fontFamily: _regular);
+  static const privacy = IconData(0xe40c, fontFamily: _regular);
   static const link = IconData(0xe2e2, fontFamily: _regular);
 
   // Produce, for Item tiles.
