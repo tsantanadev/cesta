@@ -241,7 +241,7 @@
       "id": 14,
       "type": "table",
       "title": "Slowest routes",
-      "description": "p95 and p99 over the whole time range, slowest first. Click a route to open its traces in Tempo for the same environment and time range.",
+      "description": "p95 and p99 over the whole time range, slowest first. Click a route to open its traces in Tempo for the same environment and time range. The link matches the span name (\"GET /v1/...\"): otelhttp sets http.route on metrics but not on spans.",
       "datasource": { "type": "prometheus", "uid": "${prom}" },
       "gridPos": { "h": 10, "w": 24, "x": 0, "y": 36 },
       "fieldConfig": {
@@ -255,14 +255,15 @@
                 "id": "links",
                 "value": [
                   {
-                    "title": "Traces for ${__data.fields.http_route} in ${env}",
+                    "title": "Traces for ${__data.fields.http_request_method} ${__data.fields.http_route} in ${env}",
                     "targetBlank": false,
-                    "url": "/explore?schemaVersion=1&panes={\"a\":{\"datasource\":\"${tempo}\",\"queries\":[{\"refId\":\"A\",\"datasource\":{\"type\":\"tempo\",\"uid\":\"${tempo}\"},\"queryType\":\"traceql\",\"query\":\"{resource.service.name=\\\"cesta-backend\\\"%26%26resource.deployment.environment.name=\\\"${env}\\\"%26%26span.http.route=\\\"${__data.fields.http_route:percentencode}\\\"}\"}],\"range\":{\"from\":\"${__from}\",\"to\":\"${__to}\"}}}"
+                    "url": "/explore?schemaVersion=1&panes={\"a\":{\"datasource\":\"${tempo}\",\"queries\":[{\"refId\":\"A\",\"datasource\":{\"type\":\"tempo\",\"uid\":\"${tempo}\"},\"queryType\":\"traceql\",\"query\":\"{resource.service.name=\\\"cesta-backend\\\"%26%26resource.deployment.environment.name=\\\"${env}\\\"%26%26name=\\\"${__data.fields.http_request_method}%20${__data.fields.http_route:percentencode}\\\"}\"}],\"range\":{\"from\":\"${__from}\",\"to\":\"${__to}\"}}}"
                   }
                 ]
               }
             ]
           },
+          { "matcher": { "id": "byName", "options": "http_request_method" }, "properties": [{ "id": "displayName", "value": "Method" }] },
           { "matcher": { "id": "byName", "options": "Value #p95" }, "properties": [{ "id": "displayName", "value": "p95" }, { "id": "unit", "value": "s" }] },
           { "matcher": { "id": "byName", "options": "Value #p99" }, "properties": [{ "id": "displayName", "value": "p99" }, { "id": "unit", "value": "s" }] },
           { "matcher": { "id": "byName", "options": "Value #rps" }, "properties": [{ "id": "displayName", "value": "Requests/s" }, { "id": "unit", "value": "reqps" }] }
@@ -277,7 +278,7 @@
         {
           "refId": "p95",
           "datasource": { "type": "prometheus", "uid": "${prom}" },
-          "expr": "histogram_quantile(0.95, sum by (le, http_route) (rate(http_server_request_duration_seconds_bucket{deployment_environment_name=\"$env\"}[$__range])))",
+          "expr": "histogram_quantile(0.95, sum by (le, http_request_method, http_route) (rate(http_server_request_duration_seconds_bucket{deployment_environment_name=\"$env\"}[$__range])))",
           "format": "table",
           "instant": true,
           "range": false
@@ -285,7 +286,7 @@
         {
           "refId": "p99",
           "datasource": { "type": "prometheus", "uid": "${prom}" },
-          "expr": "histogram_quantile(0.99, sum by (le, http_route) (rate(http_server_request_duration_seconds_bucket{deployment_environment_name=\"$env\"}[$__range])))",
+          "expr": "histogram_quantile(0.99, sum by (le, http_request_method, http_route) (rate(http_server_request_duration_seconds_bucket{deployment_environment_name=\"$env\"}[$__range])))",
           "format": "table",
           "instant": true,
           "range": false
@@ -293,7 +294,7 @@
         {
           "refId": "rps",
           "datasource": { "type": "prometheus", "uid": "${prom}" },
-          "expr": "sum by (http_route) (rate(http_server_request_duration_seconds_count{deployment_environment_name=\"$env\"}[$__range]))",
+          "expr": "sum by (http_request_method, http_route) (rate(http_server_request_duration_seconds_count{deployment_environment_name=\"$env\"}[$__range]))",
           "format": "table",
           "instant": true,
           "range": false

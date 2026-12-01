@@ -1,5 +1,5 @@
 {
-  "_comment": "Smallest dashboard check-dashboards.sh accepts. bad-*.json are this file with one rule broken.",
+  "_comment": "Smallest dashboard check-dashboards.sh accepts. check-dashboards.test.sh breaks one rule at a time with a jq patch.",
   "title": "Good",
   "uid": "cesta-good",
   "id": null,
@@ -27,7 +27,7 @@
           "links": [
             {
               "title": "Traces for this route",
-              "url": "/explore?schemaVersion=1&panes={\"a\":{\"datasource\":\"${tempo}\",\"queries\":[{\"refId\":\"A\",\"datasource\":{\"type\":\"tempo\",\"uid\":\"${tempo}\"},\"queryType\":\"traceql\",\"query\":\"{resource.deployment.environment.name=\\\"${env}\\\"%26%26span.http.route=\\\"${__field.labels.http_route}\\\"}\"}],\"range\":{\"from\":\"${__from}\",\"to\":\"${__to}\"}}}"
+              "url": "/explore?schemaVersion=1&panes={\"a\":{\"datasource\":\"${tempo}\",\"queries\":[{\"refId\":\"A\",\"datasource\":{\"type\":\"tempo\",\"uid\":\"${tempo}\"},\"queryType\":\"traceql\",\"query\":\"{resource.deployment.environment.name=\\\"${env}\\\"%26%26name=\\\"${__field.labels.http_request_method}%20${__field.labels.http_route}\\\"}\"}],\"range\":{\"from\":\"${__from}\",\"to\":\"${__to}\"}}}"
             }
           ]
         },
