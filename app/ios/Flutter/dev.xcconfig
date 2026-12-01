@@ -1,0 +1,6 @@
+CESTA_FLAVOR = dev
+CESTA_APP_NAME = Cesta Dev
+PRODUCT_BUNDLE_IDENTIFIER = dev.tsantana.cesta.dev
+// Universal links (Associated Domains, #41, #65). A free Personal Team can't sign
+// them: Signing.xcconfig then sets CESTA_ENTITLEMENTS to nothing.
+CESTA_ENTITLEMENTS = Runner/Runner-dev.entitlements
