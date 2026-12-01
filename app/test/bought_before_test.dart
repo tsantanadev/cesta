@@ -23,7 +23,7 @@ void main() {
     expect(find.text('Bought before'), findsOneWidget);
     expect(h.fromItemHistory(), ['Bananas', '1.5 kg Rice']);
 
-    await h.tap(h.suggestedTag('Rice'));
+    await h.tapInMatchesOrBoughtBefore('Rice');
 
     expect(h.newestItems(), ['Coffee', '1.5 kg Rice']);
     expect(find.byType(SnackBar), findsNothing);
@@ -52,8 +52,8 @@ void main() {
     await h.openList('Weekend feira');
     await h.tap(find.text('Add an item'));
 
-    await h.tap(h.suggestedTag('Bananas'));
-    await h.tap(h.newestTag('Bananas'));
+    await h.tapInMatchesOrBoughtBefore('Bananas');
+    await h.tapNewest('Bananas');
     await h.tap(find.text('Remove item'));
 
     expect(h.newestItems(), isEmpty);
@@ -104,7 +104,7 @@ void main() {
       expect(h.matches(), ['2 L leite']);
       expect(h.fromItemHistory(), ['Leite condensado']);
 
-      await h.tap(h.suggestedTag('Leite condensado'));
+      await h.tapInMatchesOrBoughtBefore('Leite condensado');
 
       expect(h.newestItems(), ['2 L leite', 'Leite condensado']);
       expect(find.byType(SnackBar), findsNothing);
@@ -133,7 +133,7 @@ void main() {
     expect(h.matches(), ['leite']);
     expect(h.fromItemHistory(), isEmpty);
 
-    await h.tap(h.suggestedTag('leite'));
+    await h.tapInMatchesOrBoughtBefore('leite');
 
     expect(find.text('Edit item'), findsOneWidget);
     expect(find.text('Checked by you'), findsOneWidget);

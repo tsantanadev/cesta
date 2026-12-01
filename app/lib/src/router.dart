@@ -143,6 +143,7 @@ GoRouter buildRouter({
               session: session,
               lists: lists,
               items: items,
+              itemLimit: sync.itemLimit,
             ),
           ),
         ),

@@ -12,6 +12,7 @@ import 'package:cesta/src/sync/outbox.dart';
 import 'package:cesta/src/ui/components.dart';
 import 'package:drift/drift.dart' show DatabaseConnection;
 import 'package:drift/native.dart';
+import 'package:flutter/rendering.dart' show SemanticsNode;
 import 'package:flutter/services.dart' show MethodCall, MethodChannel, SystemChannels, TextInputAction;
 
 import 'package:flutter_test/flutter_test.dart';
@@ -266,29 +267,26 @@ class Harness {
 
   /// The tags under Matches on Add items, in order, each as its label reads
   /// ("2 L leite").
-  List<String> matches() => _labels(_suggestions, _open);
+  List<String> matches() => _labels(AddItemsScreen.matchesOrBoughtBeforeId, _open);
 
   /// The tags from the List's Item history on Add items, in order, each as
   /// its label reads: under Bought before, or under Matches after the List's own.
-  List<String> fromItemHistory() => _labels(_suggestions, _addAgain);
+  List<String> fromItemHistory() => _labels(AddItemsScreen.matchesOrBoughtBeforeId, _addAgain);
 
   /// The row of the newest Items to buy above Add items' search field, as
   /// their tags read, in order (the newest last).
-  List<String> newestItems() => _labels(_newestRow, _open);
+  List<String> newestItems() => _labels(AddItemsScreen.newestRowId, _open);
 
-  /// The tag of the Item named [name] in Add items' newest-Items row.
-  Finder newestTag(String name) =>
-      find.descendant(of: find.bySemanticsIdentifier(AddItemsScreen.newestRowId), matching: _tile(name));
+  /// Taps the tag of the Item named [name] in Add items' newest-Items row.
+  Future<void> tapNewest(String name) => _tapTag(AddItemsScreen.newestRowId, name);
 
-  /// The tag named [name] under Matches or Bought before on Add items.
-  Finder suggestedTag(String name) =>
-      find.descendant(of: find.bySemanticsIdentifier(AddItemsScreen.suggestionsId), matching: _tile(name));
+  /// Taps the tag named [name] under Matches or Bought before on Add items.
+  Future<void> tapInMatchesOrBoughtBefore(String name) => _tapTag(AddItemsScreen.matchesOrBoughtBeforeId, name);
 
-  Finder _tile(String name) => find.widgetWithText(CesItemTile, name);
-
-  /// Types [name] in Add items' search field and presses the keyboard's add
-  /// action.
+  /// From a List's screen or Add items, types [name] in Add items' search
+  /// field and presses the keyboard's add action.
   Future<void> addTyped(String name) async {
+    if (find.byType(CesSearchField).evaluate().isEmpty) await tap(find.byType(CesAddBar));
     await search(name);
     await tester.testTextInput.receiveAction(TextInputAction.go);
     await tester.pumpAndSettle();
@@ -300,20 +298,30 @@ class Harness {
       .controller
       .text;
 
-  /// The labels of the nodes with a [hint] inside the node identified as [region].
+  /// The semantics node Add items identifies as [region].
+  static FinderBase<SemanticsNode> _region(String region) => find.semantics.byPredicate((n) => n.identifier == region);
+
+  /// The labels of the tags in [region] whose hint is [hint], in order.
   static List<String> _labels(String region, Pattern hint) => [
-    for (final n
-        in find.semantics
-            .descendant(
-              of: find.semantics.byPredicate((n) => n.identifier == region),
-              matching: find.semantics.byHint(hint),
-            )
-            .evaluate())
+    for (final n in find.semantics.descendant(of: _region(region), matching: find.semantics.byHint(hint)).evaluate())
       n.label,
   ];
 
-  static const _newestRow = AddItemsScreen.newestRowId;
-  static const _suggestions = AddItemsScreen.suggestionsId;
+  /// Taps the middle of the tag in [region] whose label ends with [name]
+  /// (after any quantity), as a screen reader's double tap does.
+  Future<void> _tapTag(String region, String name) async {
+    final label = RegExp('(^| )${RegExp.escape(name)}\$');
+    final tag = find.semantics
+        .descendant(of: _region(region), matching: find.semantics.byLabel(label))
+        .evaluate()
+        .single;
+    var rect = tag.rect;
+    for (SemanticsNode? n = tag; n != null; n = n.parent) {
+      if (n.transform case final transform?) rect = MatrixUtils.transformRect(transform, rect);
+    }
+    await tester.tapAt(rect.center);
+    await tester.pumpAndSettle();
+  }
 
   /// What tapping a tag or a basket row does, as screen readers say it.
   static final _addAgain = RegExp(r'^(Add|Adicionar)$');

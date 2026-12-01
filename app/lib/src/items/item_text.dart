@@ -2,9 +2,18 @@ import 'package:intl/intl.dart';
 
 import '../../l10n/app_localizations.dart';
 import '../api/generated/cesta_api.dart';
+import '../names.dart';
 
 /// The longest Item name the server accepts, in characters.
 const maxItemNameLength = 80;
+
+/// What is wrong with an Item [name] as typed, said for the Member, or null
+/// when the server will take it.
+String? itemNameError(AppLocalizations l10n, String name) => switch (checkName(name, maxLength: maxItemNameLength)) {
+  null => null,
+  NameProblem.blank || NameProblem.invalidCharacters => l10n.errorItemNameRequired,
+  NameProblem.tooLong => l10n.errorItemNameTooLong(maxItemNameLength),
+};
 
 /// The longest Item note the server accepts, in characters.
 const maxItemNoteLength = 200;

@@ -36,13 +36,7 @@ class _CesSheet extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Center(
-                child: Container(
-                  width: 40,
-                  height: 4,
-                  decoration: BoxDecoration(color: scheme.outlineVariant, borderRadius: BorderRadius.circular(2)),
-                ),
-              ),
+              const CesSheetGrabber(),
               SizedBox(height: sectionGap),
               if (title != null || subtitle != null) ...[
                 Row(
@@ -79,6 +73,24 @@ class _CesSheet extends StatelessWidget {
       ),
     );
   }
+}
+
+/// A sheet's grabber (Figma 32:1492): a 40×4 Checked bar, centred, that
+/// says the sheet can be swiped down.
+class CesSheetGrabber extends StatelessWidget {
+  const CesSheetGrabber({super.key});
+
+  @override
+  Widget build(BuildContext context) => Center(
+    child: Container(
+      width: 40,
+      height: 4,
+      decoration: BoxDecoration(
+        color: Theme.of(context).colorScheme.outlineVariant,
+        borderRadius: BorderRadius.circular(2),
+      ),
+    ),
+  );
 }
 
 /// Shows a menu of [items] about [title] (Figma "10 List options" 32:1492):

@@ -2,7 +2,6 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../l10n/app_localizations.dart';
 import '../api/generated/cesta_api.dart';
-import '../names.dart';
 import '../ui/components.dart';
 import 'item_text.dart';
 import 'items_store.dart';
@@ -101,14 +100,6 @@ class _ItemFormState extends State<ItemForm> {
     widget.onSubmit(draft);
   }
 
-  String? _validateName(AppLocalizations l10n, String? value) =>
-      switch (checkName(value ?? '', maxLength: maxItemNameLength)) {
-        null => null,
-        NameProblem.blank => l10n.errorItemNameRequired,
-        NameProblem.tooLong => l10n.errorItemNameTooLong(maxItemNameLength),
-        NameProblem.invalidCharacters => l10n.errorItemNameRequired,
-      };
-
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
@@ -127,7 +118,7 @@ class _ItemFormState extends State<ItemForm> {
           CesTextField.display(
             label: l10n.newItemName,
             controller: _name,
-            validator: (value) => _validateName(l10n, value),
+            validator: (value) => itemNameError(l10n, value ?? ''),
             textCapitalization: TextCapitalization.sentences,
             textInputAction: TextInputAction.done,
           ),

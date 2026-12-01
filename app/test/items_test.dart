@@ -86,10 +86,9 @@ void main() {
     h.api.addItem(list, name: 'Coffee', addedBy: ana);
     await h.pumpApp();
     await h.openList('Weekend feira');
-    await h.tap(find.text('Add an item'));
     await h.addTyped('Tomatos');
 
-    await h.tap(h.newestTag('Tomatos'));
+    await h.tapNewest('Tomatos');
     expect(find.text('Edit item'), findsOneWidget);
     await h.tap(find.text('Remove item'));
 
@@ -108,11 +107,9 @@ void main() {
     await h.pumpApp();
     await h.openList('Weekend feira');
     h.goOffline();
-    await h.tap(find.text('Add an item'));
-
     await h.addTyped('Tomatoes');
     await h.addTyped('Bread');
-    await h.tap(h.newestTag('Bread'));
+    await h.tapNewest('Bread');
     await h.tap(find.text('Remove item'));
     await h.tap(find.text('Done'));
 
@@ -607,7 +604,7 @@ void main() {
     expect(find.text('Matches'), findsOneWidget);
     expect(h.matches(), ['2 L leite']);
 
-    await h.tap(h.suggestedTag('leite'));
+    await h.tapInMatchesOrBoughtBefore('leite');
 
     expect(find.text('Edit item'), findsOneWidget);
     expect(h.textInField('Name'), 'leite');

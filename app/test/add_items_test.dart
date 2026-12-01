@@ -78,8 +78,6 @@ void main() {
       h.api.addItem(list, name: 'Pão', addedBy: ana, checkedBy: checked ? ana : null);
       await h.pumpApp();
       await h.openList('Feira');
-      await h.tap(find.text('Add an item'));
-
       await h.addTyped('  PAO ');
 
       expect(find.text('Edit item'), findsOneWidget);
@@ -96,8 +94,6 @@ void main() {
     h.api.addItem(list, name: 'Tomatoes', addedBy: ana);
     await h.pumpApp();
     await h.openList('Feira');
-    await h.tap(find.text('Add an item'));
-
     await h.addTyped('to');
 
     expect(find.text('Edit item'), findsNothing);
@@ -112,8 +108,6 @@ void main() {
     await h.pumpApp();
     await h.openList('Weekend feira');
     h.goOffline();
-    await h.tap(find.text('Add an item'));
-
     await h.addTyped('Tomatoes');
     await h.addTyped('Bread');
 
@@ -166,8 +160,6 @@ void main() {
     h.api.itemLimit = 1; // filled up from another phone meanwhile
     await h.pumpApp();
     await h.openList('Weekend feira');
-    await h.tap(find.text('Add an item'));
-
     await h.addTyped('Bread');
 
     expect(find.text('This list is full'), findsOneWidget);
@@ -210,8 +202,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(h.newestItems(), ['Tomatoes']);
-    await tester.tap(h.newestTag('Tomatoes'));
-    await tester.pumpAndSettle();
+    await h.tapNewest('Tomatoes');
     expect(find.text('Edit item'), findsOneWidget);
   });
 
@@ -221,7 +212,6 @@ void main() {
     h.api.addList(ana, name: 'Weekend feira');
     await h.pumpApp();
     await h.openList('Weekend feira');
-    await h.tap(find.text('Add an item'));
     await h.addTyped('Tomatoes');
 
     await tester.fling(find.text('Done'), const Offset(0, 500), 2000);
@@ -231,5 +221,62 @@ void main() {
     expect(h.tags(), ['Tomatoes']);
     await h.tap(find.text('Add an item')); // and it opens again
     expect(h.newestItems(), ['Tomatoes']);
+  });
+
+  testWidgets('pressing add on a name that is too long says so and adds nothing', (tester) async {
+    final h = Harness(tester);
+    final ana = h.signedIn();
+    final list = h.api.addList(ana, name: 'Weekend feira');
+    await h.pumpApp();
+    await h.openList('Weekend feira');
+    final tooLong = 'a' * 81;
+
+    await h.addTyped(tooLong);
+
+    expect(find.text('Use 80 characters or fewer.'), findsOneWidget);
+    expect(h.searchText, tooLong);
+    expect(h.newestItems(), isEmpty);
+    expect(h.api.itemsToBuy(list), isEmpty);
+
+    await h.addTyped('a' * 80);
+
+    expect(find.text('Use 80 characters or fewer.'), findsNothing);
+    expect(h.newestItems(), ['a' * 80]);
+  });
+
+  testWidgets('once the List is known to be full, pressing add shows the limit sheet and adds nothing', (tester) async {
+    final h = Harness(tester);
+    final ana = h.signedIn();
+    final list = h.api.addList(ana, name: 'Weekend feira');
+    h.api.addItem(list, name: 'Coffee', addedBy: ana);
+    h.api.itemLimit = 1;
+    await h.pumpApp();
+    await h.openList('Weekend feira');
+    await h.addTyped('Bread'); // the server says the List holds 1
+    await h.tap(find.byTooltip('Close'));
+    h.goOffline();
+
+    await h.addTyped('Rice');
+
+    expect(find.text('This list is full'), findsOneWidget);
+    await h.tap(find.byTooltip('Close'));
+    expect(h.newestItems(), ['Coffee']);
+    await h.tap(find.text('Done'));
+    expect(find.text('Offline'), findsOneWidget); // nothing waiting to sync
+  });
+
+  testWidgets('with reduced motion, an added Item shows in the row at once, with nothing left moving', (tester) async {
+    tester.platformDispatcher.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    final h = Harness(tester);
+    final ana = h.signedIn();
+    h.api.addList(ana, name: 'Weekend feira');
+    await h.pumpApp();
+    await h.openList('Weekend feira');
+
+    await h.addTyped('Tomatoes');
+    expect(h.newestItems(), ['Tomatoes']);
+    await h.tapNewest('Tomatoes');
+    expect(find.text('Edit item'), findsOneWidget);
   });
 }

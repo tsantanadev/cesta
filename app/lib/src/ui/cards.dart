@@ -250,8 +250,8 @@ class CesItemTile extends StatelessWidget {
   /// [defaultSize].
   static const holeCentre = Offset(56, 10);
 
-  /// Where the hole is on this tag: centred along the top edge.
-  Offset get hole => Offset(size / 2, holeCentre.dy);
+  /// Where the hole is on a tag [size] wide: centred along the top edge.
+  static Offset holeOn(double size) => Offset(size / 2, holeCentre.dy);
 
   /// The quantity on a List's tag (Figma text 2eywko): Bricolage 24, -2%.
   static const _quantityStyle = TextStyle(
@@ -356,8 +356,8 @@ class CesItemTile extends StatelessWidget {
             Positioned.fill(child: tile),
             // The hole, in the screen's ground colour.
             Positioned(
-              left: hole.dx - 4,
-              top: hole.dy - 4,
+              left: holeOn(size).dx - 4,
+              top: holeOn(size).dy - 4,
               child: IgnorePointer(
                 child: Container(
                   width: 8,
