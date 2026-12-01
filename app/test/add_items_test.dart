@@ -1,3 +1,4 @@
+import 'package:cesta/src/api/generated/cesta_api.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -102,5 +103,115 @@ void main() {
     expect(find.text('Edit item'), findsNothing);
     expect(h.newestItems(), ['Tomatoes', 'to']);
     expect(h.api.itemsToBuy(list), ['Tomatoes', 'to']);
+  });
+
+  testWidgets('offline, Items added show in the newest row at once and sync after reconnecting', (tester) async {
+    final h = Harness(tester);
+    final ana = h.signedIn();
+    final list = h.api.addList(ana, name: 'Weekend feira');
+    await h.pumpApp();
+    await h.openList('Weekend feira');
+    h.goOffline();
+    await h.tap(find.text('Add an item'));
+
+    await h.addTyped('Tomatoes');
+    await h.addTyped('Bread');
+
+    expect(h.newestItems(), ['Tomatoes', 'Bread']);
+    expect(h.api.itemsToBuy(list), isEmpty);
+    await h.tap(find.text('Done'));
+    expect(find.text('Offline · 2 changes waiting to sync'), findsOneWidget);
+
+    await h.goOnline();
+
+    expect(h.api.itemsToBuy(list), ['Tomatoes', 'Bread']);
+  });
+
+  testWidgets('an Item another Member added shows in the newest row once it arrives', (tester) async {
+    final h = Harness(tester);
+    final ana = h.signedIn();
+    final rui = h.existingUser(email: 'rui@example.com', password: 'x', displayName: 'Rui');
+    final list = h.api.addList(ana, name: 'Weekend feira', sharedWith: [rui]);
+    await h.pumpApp();
+    await h.openList('Weekend feira');
+    await h.tap(find.text('Add an item'));
+
+    h.api.addItem(list, name: 'Milk', addedBy: rui);
+    await h.addTyped('Bread'); // syncing it brings Rui's Item too
+
+    expect(h.newestItems(), ['Milk', 'Bread']);
+  });
+
+  testWidgets('an add the server refuses leaves the newest row, with a message', (tester) async {
+    final h = Harness(tester);
+    final ana = h.signedIn();
+    final list = h.api.addList(ana, name: 'Weekend feira');
+    h.api.addItem(list, name: 'Coffee', addedBy: ana);
+    await h.pumpApp();
+    await h.openList('Weekend feira');
+    await h.tap(find.text('Add an item'));
+    h.api.rejectMutations = ApiErrorCode.listNotFound;
+
+    await h.addTyped('Bread');
+
+    expect(h.newestItems(), ['Coffee']);
+    expect(find.text('Couldn’t save “Bread”. The list is no longer available.'), findsOneWidget);
+  });
+
+  testWidgets('pressing add on a full List shows the limit sheet', (tester) async {
+    final h = Harness(tester);
+    final ana = h.signedIn();
+    final list = h.api.addList(ana, name: 'Weekend feira');
+    h.api.addItem(list, name: 'Coffee', addedBy: ana);
+    h.api.itemLimit = 1; // filled up from another phone meanwhile
+    await h.pumpApp();
+    await h.openList('Weekend feira');
+    await h.tap(find.text('Add an item'));
+
+    await h.addTyped('Bread');
+
+    expect(find.text('This list is full'), findsOneWidget);
+    await h.tap(find.byTooltip('Close'));
+    expect(h.newestItems(), ['Coffee']);
+    expect(h.api.itemsToBuy(list), ['Coffee']);
+  });
+
+  testWidgets('Add items reads in Portuguese', (tester) async {
+    final h = Harness(tester);
+    final ana = h.signedIn();
+    h.api.addList(ana, name: 'Feira');
+    await h.pumpApp(locale: brazilianPortuguese);
+    await h.openList('Feira');
+
+    await h.tap(find.text('Adicionar um item'));
+
+    expect(find.semantics.byLabel('Nada para comprar ainda'), findsOne);
+    expect(find.descendant(of: find.byType(CesSearchField), matching: find.text('Adicionar um item')), findsOne);
+    expect(find.text('Concluir'), findsOneWidget);
+
+    await h.addTyped('Leite');
+
+    expect(h.newestItems(), ['Leite']);
+    expect(find.semantics.byHint('Abrir'), findsOne);
+  });
+
+  testWidgets('a new Item swings into the row and, once settled, opens when tapped', (tester) async {
+    final h = Harness(tester);
+    final ana = h.signedIn();
+    h.api.addList(ana, name: 'Weekend feira');
+    await h.pumpApp();
+    await h.openList('Weekend feira');
+    await h.tap(find.text('Add an item'));
+
+    await h.search('Tomatoes');
+    await tester.testTextInput.receiveAction(TextInputAction.go);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100)); // mid-swing
+    await tester.pumpAndSettle();
+
+    expect(h.newestItems(), ['Tomatoes']);
+    await tester.tap(h.newestTag('Tomatoes'));
+    await tester.pumpAndSettle();
+    expect(find.text('Edit item'), findsOneWidget);
   });
 }

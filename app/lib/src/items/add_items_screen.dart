@@ -62,10 +62,17 @@ class _AddItemsScreenState extends State<AddItemsScreen> {
   StreamSubscription<List<ShownItem>>? _itemsSub;
   StreamSubscription<List<HistoryEntry>>? _historySub;
 
+  /// The Items seen on the List since Add items opened, null until it loads.
+  Set<String>? _seen;
+
+  /// The Items that appeared while Add items was open: they swing into the
+  /// row, the ones there when it opened don't.
+  final _arrived = <String>{};
+
   @override
   void initState() {
     super.initState();
-    _itemsSub = widget.items.watchList(widget.listId).listen((items) => setState(() => _onList = items));
+    _itemsSub = widget.items.watchList(widget.listId).listen(_showList);
     _historySub = widget.items.watchHistory(widget.listId).listen((h) => setState(() => _history = h));
   }
 
@@ -76,6 +83,18 @@ class _AddItemsScreenState extends State<AddItemsScreen> {
     _search.dispose();
     super.dispose();
   }
+
+  void _showList(List<ShownItem> items) => setState(() {
+    _onList = items;
+    final seen = _seen;
+    if (seen == null) {
+      _seen = {for (final item in items) item.id};
+      return;
+    }
+    for (final item in items) {
+      if (seen.add(item.id)) _arrived.add(item.id);
+    }
+  });
 
   /// Opens [item], already on the List, instead of adding it again.
   void _openItem(ShownItem item) =>
@@ -159,7 +178,7 @@ class _AddItemsScreenState extends State<AddItemsScreen> {
           builder: (context, constraints) {
             const gap = 11.0;
             const count = AddItemsScreen.newestCount;
-            final size = math.min(112.0, (constraints.maxWidth - gap * (count - 1)) / count);
+            final size = math.min(CesItemTile.defaultSize, (constraints.maxWidth - gap * (count - 1)) / count);
             return SizedBox(
               height: size,
               child: newest.isEmpty
@@ -179,13 +198,17 @@ class _AddItemsScreenState extends State<AddItemsScreen> {
                       children: [
                         for (final (i, item) in newest.indexed) ...[
                           if (i > 0) const SizedBox(width: gap),
-                          CesItemTile(
+                          CesSwingIn(
                             key: ValueKey(item.id),
-                            size: size,
-                            name: item.name,
-                            quantity: tagQuantity(l10n, item.quantity, item.unit),
-                            semanticHint: l10n.itemOpen,
-                            onTap: () => _openItem(item),
+                            swing: _arrived.contains(item.id),
+                            pivot: Offset(size / 2, CesItemTile.holeCentre.dy),
+                            child: CesItemTile(
+                              size: size,
+                              name: item.name,
+                              quantity: tagQuantity(l10n, item.quantity, item.unit),
+                              semanticHint: l10n.itemOpen,
+                              onTap: () => _openItem(item),
+                            ),
                           ),
                         ],
                       ],
