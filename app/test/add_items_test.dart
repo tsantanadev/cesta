@@ -214,4 +214,22 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Edit item'), findsOneWidget);
   });
+
+  testWidgets('swiping the sheet down closes Add items and shows the whole List', (tester) async {
+    final h = Harness(tester);
+    final ana = h.signedIn();
+    h.api.addList(ana, name: 'Weekend feira');
+    await h.pumpApp();
+    await h.openList('Weekend feira');
+    await h.tap(find.text('Add an item'));
+    await h.addTyped('Tomatoes');
+
+    await tester.fling(find.text('Done'), const Offset(0, 500), 2000);
+    await tester.pumpAndSettle();
+
+    expect(find.byType(CesSearchField), findsNothing);
+    expect(h.tags(), ['Tomatoes']);
+    await h.tap(find.text('Add an item')); // and it opens again
+    expect(h.newestItems(), ['Tomatoes']);
+  });
 }

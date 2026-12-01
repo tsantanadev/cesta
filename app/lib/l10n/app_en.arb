@@ -271,7 +271,7 @@
   "listOffline": "{count, plural, =0{Offline} =1{Offline · 1 change waiting to sync} other{Offline · {count} changes waiting to sync}}",
   "@listOffline": {"description": "Pill on a List while the phone is offline (Figma 13 List offline), with how many changes wait to reach the server.", "placeholders": {"count": {"type": "int"}}},
   "listNothingToBuyYet": "Nothing to buy yet",
-  "@listNothingToBuyYet": {"description": "Subtitle of a List with no Items (Figma 15 Empty list)."},
+  "@listNothingToBuyYet": {"description": "Subtitle of a List with no Items (Figma 15 Empty list), and what Add items shows in place of the newest Items when there are none to buy."},
   "listEmptyTitle": "Start your list",
   "@listEmptyTitle": {"description": "Heading of a List with no Items."},
   "listEmptyBody": "Add what you need. Everyone on this list sees it right away.",

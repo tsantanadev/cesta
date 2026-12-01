@@ -902,7 +902,7 @@ abstract class AppLocalizations {
   /// **'{count, plural, =0{Offline} =1{Offline · 1 change waiting to sync} other{Offline · {count} changes waiting to sync}}'**
   String listOffline(int count);
 
-  /// Subtitle of a List with no Items (Figma 15 Empty list).
+  /// Subtitle of a List with no Items (Figma 15 Empty list), and what Add items shows in place of the newest Items when there are none to buy.
   ///
   /// In en, this message translates to:
   /// **'Nothing to buy yet'**
