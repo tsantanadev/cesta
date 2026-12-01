@@ -149,6 +149,59 @@ func TestDeletingAnOwnersAccountRemovesTheirListsForEditorsWithDeletedByOwnerTom
 	requireRejected(t, res[1], "list_deleted")
 }
 
+func TestOfflineEditorStillReceivesTombstoneWhenOwnerSoftDeletesListThenDeletesAccount(t *testing.T) {
+	srv := testkit.NewServer(t)
+	ana, bruno, carla := srv.As(testkit.Ana), srv.As(testkit.Bruno), srv.As(carlaIdentity)
+
+	pharmacyID := uuid.NewString()
+	createList(t, ana, pharmacyID, "Pharmacy")
+	join(t, bruno, makeShareLink(t, ana, pharmacyID)).RequireStatus(t, http.StatusOK)
+	join(t, carla, makeShareLink(t, ana, pharmacyID)).RequireStatus(t, http.StatusOK)
+	pushOK(t, ana, createItem(pharmacyID, milkID, `{"name": "Milk"}`))
+
+	// Both Editors sync while Pharmacy is live.
+	brunoBefore := pullAll(t, bruno, "")
+	carlaBefore := pullAll(t, carla, "")
+
+	// Ana soft-deletes Pharmacy while Bruno is offline; Carla pulls and already
+	// sees the deleted_by_owner tombstone before Ana deletes her account.
+	ana.Delete(t, "/api/lists/"+pharmacyID).RequireStatus(t, http.StatusOK)
+
+	want := tombstone{Type: "list", ID: pharmacyID, Reason: "deleted_by_owner"}
+	carlaAfterSoftDelete := pullAll(t, carla, carlaBefore.Cursor)
+	if len(carlaAfterSoftDelete.Tombstones) != 1 || carlaAfterSoftDelete.Tombstones[0] != want {
+		t.Fatalf("Carla pull after soft delete = %+v, want [%+v]", carlaAfterSoftDelete, want)
+	}
+
+	// Ana now deletes her account while Bruno is still offline.
+	ana.Delete(t, "/api/me").RequireStatus(t, http.StatusNoContent)
+
+	// Bruno comes back online and STILL receives deleted_by_owner for Pharmacy.
+	brunoAfter := pullAll(t, bruno, brunoBefore.Cursor)
+	if len(brunoAfter.Items) != 0 || len(brunoAfter.Tombstones) != 1 || brunoAfter.Tombstones[0] != want {
+		t.Fatalf("offline Editor pull after soft-delete + account deletion = %+v, want [%+v]", brunoAfter, want)
+	}
+	brunoAgain := pullAll(t, bruno, brunoAfter.Cursor)
+	if len(brunoAgain.Tombstones) != 0 || brunoAgain.Cursor != brunoAfter.Cursor {
+		t.Fatalf("Bruno second pull = %+v, want empty and same cursor", brunoAgain)
+	}
+
+	// Pushes from Bruno targeting Pharmacy are rejected with list_deleted.
+	res := push(t, bruno,
+		createItem(pharmacyID, breadID, `{"name": "Bread"}`),
+		mutation{typ: "item_update", entity: milkID, list: pharmacyID, fields: `{"checked": true}`},
+	)
+	requireRejected(t, res[0], "list_deleted")
+	requireRejected(t, res[1], "list_deleted")
+
+	// Carla already pulled past Pharmacy's visible_seq before account deletion,
+	// so she does NOT receive a duplicate tombstone.
+	carlaAfterAccountDelete := pullAll(t, carla, carlaAfterSoftDelete.Cursor)
+	if len(carlaAfterAccountDelete.Tombstones) != 0 || carlaAfterAccountDelete.Cursor != carlaAfterSoftDelete.Cursor {
+		t.Fatalf("Carla pull after account deletion = %+v, want no duplicate tombstone", carlaAfterAccountDelete)
+	}
+}
+
 func TestAnInitialPullAfterOwnerAccountDeletionSkipsStaleDeletedByOwnerTombstones(t *testing.T) {
 	srv := testkit.NewServer(t, generousRateLimits())
 	ana, bruno := srv.As(testkit.Ana), srv.As(testkit.Bruno)

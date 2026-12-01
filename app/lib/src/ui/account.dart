@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'action_row.dart';
 import 'items.dart';
 import 'share.dart';
 import 'tokens.dart';
@@ -83,11 +84,33 @@ class CesPageScaffold extends StatelessWidget {
   }
 }
 
-/// The profile card on Account (Figma "08 Account" 24:794): 56 dp Banana
+/// Lays out [sections] of cards on a pushed settings page (Figma "08 Account"
+/// 24:794): 10 dp between cards inside a section and 18 dp between sections.
+class CesAccountSections extends StatelessWidget {
+  const CesAccountSections({super.key, required this.sections});
+
+  final List<List<Widget>> sections;
+
+  static const _cardGap = 10.0;
+  static const _groupGap = 18.0;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      for (final (i, section) in sections.indexed) ...[
+        if (i > 0) const SizedBox(height: _groupGap),
+        for (final (j, child) in section.indexed) ...[if (j > 0) const SizedBox(height: _cardGap), child],
+      ],
+    ],
+  );
+}
+
+/// The User details card on Account (Figma "08 Account" 24:794): 56 dp Banana
 /// [CesAvatar], "Display name" label, Bricolage display name, and an Alface
 /// "Edit" pill.
-class CesProfileCard extends StatelessWidget {
-  const CesProfileCard({
+class CesUserCard extends StatelessWidget {
+  const CesUserCard({
     super.key,
     required this.label,
     required this.displayName,
@@ -199,40 +222,14 @@ class CesActionCard extends StatelessWidget {
   final bool destructive;
 
   @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final foreground = destructive ? scheme.error : scheme.onSurface;
-    return Material(
-      color: scheme.surfaceContainerLowest,
-      borderRadius: BorderRadius.circular(CestaRadii.listCard),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onPressed,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 56),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
-            child: Row(
-              children: [
-                if (icon case final icon?) ...[Icon(icon, size: 24, color: foreground), const SizedBox(width: 12)],
-                Expanded(
-                  child: Text(
-                    label,
-                    style: TextStyle(
-                      fontFamily: CestaFonts.family,
-                      fontWeight: FontWeight.w600,
-                      fontSize: 16,
-                      color: foreground,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => ActionRowSurface(
+    backgroundColor: Theme.of(context).colorScheme.surfaceContainerLowest,
+    borderRadius: CestaRadii.listCard,
+    icon: icon,
+    label: label,
+    destructive: destructive,
+    onTap: onPressed,
+  );
 }
 
 /// One titled section inside a [CesDocumentCard] (Figma "21 Privacy policy"
@@ -319,6 +316,18 @@ class CesOwnedListsCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final largeText = MediaQuery.textScalerOf(context).scale(14) > 22;
+    final nameStyle = TextStyle(
+      fontFamily: CestaFonts.family,
+      fontWeight: FontWeight.w600,
+      fontSize: 14,
+      color: scheme.onSurface,
+    );
+    final summaryStyle = TextStyle(
+      fontFamily: CestaFonts.family,
+      fontWeight: FontWeight.w500,
+      fontSize: 13,
+      color: scheme.onSurfaceVariant,
+    );
     return DecoratedBox(
       decoration: BoxDecoration(color: scheme.surface, borderRadius: BorderRadius.circular(CestaRadii.card)),
       child: Padding(
@@ -351,43 +360,15 @@ class CesOwnedListsCard extends StatelessWidget {
                         Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(
-                              entry.name,
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontFamily: CestaFonts.family,
-                                fontWeight: FontWeight.w600,
-                                fontSize: 14,
-                                color: scheme.onSurface,
-                              ),
-                            ),
-                            Text(
-                              entry.sharingSummary,
-                              style: TextStyle(
-                                fontFamily: CestaFonts.family,
-                                fontWeight: FontWeight.w500,
-                                fontSize: 13,
-                                color: scheme.onSurfaceVariant,
-                              ),
-                            ),
+                            Text(entry.name, maxLines: 2, overflow: TextOverflow.ellipsis, style: nameStyle),
+                            Text(entry.sharingSummary, style: summaryStyle),
                           ],
                         )
                       else
                         Row(
                           children: [
                             Expanded(
-                              child: Text(
-                                entry.name,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontFamily: CestaFonts.family,
-                                  fontWeight: FontWeight.w600,
-                                  fontSize: 14,
-                                  color: scheme.onSurface,
-                                ),
-                              ),
+                              child: Text(entry.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: nameStyle),
                             ),
                             const SizedBox(width: 12),
                             Flexible(
@@ -396,12 +377,7 @@ class CesOwnedListsCard extends StatelessWidget {
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 textAlign: TextAlign.end,
-                                style: TextStyle(
-                                  fontFamily: CestaFonts.family,
-                                  fontWeight: FontWeight.w500,
-                                  fontSize: 13,
-                                  color: scheme.onSurfaceVariant,
-                                ),
+                                style: summaryStyle,
                               ),
                             ),
                           ],
@@ -439,50 +415,13 @@ class CesSheetActionRow extends StatelessWidget {
   final bool busy;
 
   @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final foreground = destructive ? scheme.error : scheme.onSurface;
-    return Material(
-      color: scheme.surface,
-      borderRadius: BorderRadius.circular(CestaRadii.card),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: busy ? null : onTap,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 56),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
-            child: Row(
-              children: [
-                if (busy) ...[
-                  SizedBox.square(
-                    dimension: 20,
-                    child: CircularProgressIndicator.adaptive(
-                      strokeWidth: 2,
-                      valueColor: AlwaysStoppedAnimation(foreground),
-                    ),
-                  ),
-                  const SizedBox(width: 14),
-                ] else if (icon case final icon?) ...[
-                  Icon(icon, size: 24, color: foreground),
-                  const SizedBox(width: 12),
-                ],
-                Expanded(
-                  child: Text(
-                    label,
-                    style: TextStyle(
-                      fontFamily: CestaFonts.family,
-                      fontWeight: FontWeight.w600,
-                      fontSize: 16,
-                      color: foreground,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => ActionRowSurface(
+    backgroundColor: Theme.of(context).colorScheme.surface,
+    borderRadius: CestaRadii.card,
+    icon: icon,
+    label: label,
+    destructive: destructive,
+    busy: busy,
+    onTap: onTap,
+  );
 }

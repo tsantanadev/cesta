@@ -579,9 +579,13 @@ func (s *Service) Leave(ctx context.Context, userID, listID uuid.UUID) error {
 
 // PrepareUserDeletionIn runs inside the User-deletion transaction before
 // deleting the users row. It locks all relevant Lists in deterministic id
-// order, locks active Editors on live owned Lists plus Items and Item history
-// mentioning userID on other Owners' Lists, then takes changeseq.Next last to:
-//   - record deleted_list_tombstones for active Editors of live owned Lists, and
+// order, locks active Editors on owned Lists plus Items and Item history
+// mentioning userID on other Owners' Lists, then takes changeseq.Next last
+// (when needed) to:
+//   - record deleted_list_tombstones for active Editors of live owned Lists
+//     at the new change number, and preserve existing (visible_seq, deleted_at)
+//     tombstones for already soft-deleted owned Lists so offline Editors still
+//     receive deleted_by_owner without duplicating it for caught-up Editors, and
 //   - renumber Items and Item history on other Owners' Lists so surviving
 //     Members pull userID as a former Member on incremental syncs.
 func (s *Service) PrepareUserDeletionIn(ctx context.Context, tx pgx.Tx, userID uuid.UUID, now time.Time) error {
@@ -589,7 +593,7 @@ func (s *Service) PrepareUserDeletionIn(ctx context.Context, tx pgx.Tx, userID u
 		return wrap("prepare user deletion", err)
 	}
 	rows, err := tx.Query(ctx, `
-		SELECT id, owner_id, deleted_at
+		SELECT id, owner_id, deleted_at, visible_seq
 		FROM lists
 		WHERE id IN (
 			SELECT id FROM lists WHERE owner_id = $1
@@ -606,31 +610,41 @@ func (s *Service) PrepareUserDeletionIn(ctx context.Context, tx pgx.Tx, userID u
 		return wrap("prepare user deletion", err)
 	}
 	type lockedList struct {
-		id        uuid.UUID
-		ownerID   uuid.UUID
-		deletedAt *time.Time
+		id         uuid.UUID
+		ownerID    uuid.UUID
+		deletedAt  *time.Time
+		visibleSeq int64
 	}
 	locked, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (lockedList, error) {
 		var l lockedList
-		err := row.Scan(&l.id, &l.ownerID, &l.deletedAt)
+		err := row.Scan(&l.id, &l.ownerID, &l.deletedAt, &l.visibleSeq)
 		return l, err
 	})
 	if err != nil {
 		return wrap("prepare user deletion", err)
 	}
-	var liveOwnedIDs, otherListIDs []uuid.UUID
+	var ownedIDs, otherListIDs []uuid.UUID
+	softDeleted := make(map[uuid.UUID]lockedList)
 	for _, l := range locked {
 		if l.ownerID == userID {
-			if l.deletedAt == nil {
-				liveOwnedIDs = append(liveOwnedIDs, l.id)
+			ownedIDs = append(ownedIDs, l.id)
+			if l.deletedAt != nil {
+				softDeleted[l.id] = l
 			}
 		} else {
 			otherListIDs = append(otherListIDs, l.id)
 		}
 	}
-	editors, err := s.members.LockActiveEditorsIn(ctx, tx, liveOwnedIDs, userID)
+	editors, err := s.members.LockActiveEditorsIn(ctx, tx, ownedIDs, userID)
 	if err != nil {
 		return wrap("prepare user deletion", err)
+	}
+	hasLiveEditors := false
+	for _, e := range editors {
+		if _, isSoftDeleted := softDeleted[e.ListID]; !isSoftDeleted {
+			hasLiveEditors = true
+			break
+		}
 	}
 	var hasItems, hasHistory bool
 	if len(otherListIDs) > 0 {
@@ -657,24 +671,36 @@ func (s *Service) PrepareUserDeletionIn(ctx context.Context, tx pgx.Tx, userID u
 	if len(editors) == 0 && !hasItems && !hasHistory {
 		return nil
 	}
-	seq, err := changeseq.Next(ctx, tx)
-	if err != nil {
-		return wrap("prepare user deletion", err)
+	var seq int64
+	if hasLiveEditors || hasItems || hasHistory {
+		seq, err = changeseq.Next(ctx, tx)
+		if err != nil {
+			return wrap("prepare user deletion", err)
+		}
 	}
 	if len(editors) > 0 {
 		tombstoneListIDs := make([]uuid.UUID, len(editors))
 		tombstoneUserIDs := make([]uuid.UUID, len(editors))
+		tombstoneSeqs := make([]int64, len(editors))
+		tombstoneDeletedAt := make([]time.Time, len(editors))
 		for i, e := range editors {
 			tombstoneListIDs[i] = e.ListID
 			tombstoneUserIDs[i] = e.UserID
+			if sd, ok := softDeleted[e.ListID]; ok {
+				tombstoneSeqs[i] = sd.visibleSeq
+				tombstoneDeletedAt[i] = *sd.deletedAt
+			} else {
+				tombstoneSeqs[i] = seq
+				tombstoneDeletedAt[i] = now
+			}
 		}
 		if _, err := tx.Exec(ctx, `
 			INSERT INTO deleted_list_tombstones (list_id, user_id, seq, deleted_at)
-			SELECT e.list_id, e.user_id, $3, $4
-			FROM unnest($1::uuid[], $2::uuid[]) AS e(list_id, user_id)
+			SELECT e.list_id, e.user_id, e.seq, e.deleted_at
+			FROM unnest($1::uuid[], $2::uuid[], $3::bigint[], $4::timestamptz[]) AS e(list_id, user_id, seq, deleted_at)
 			ON CONFLICT (list_id, user_id) DO UPDATE
 			SET seq = EXCLUDED.seq, deleted_at = EXCLUDED.deleted_at`,
-			tombstoneListIDs, tombstoneUserIDs, seq, now); err != nil {
+			tombstoneListIDs, tombstoneUserIDs, tombstoneSeqs, tombstoneDeletedAt); err != nil {
 			return wrap("prepare user deletion", err)
 		}
 	}

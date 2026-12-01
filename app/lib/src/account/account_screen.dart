@@ -24,9 +24,6 @@ class AccountScreen extends StatefulWidget {
 }
 
 class _AccountScreenState extends State<AccountScreen> {
-  static const _cardGap = 10.0;
-  static const _groupGap = 18.0;
-
   Future<void> _openRecentlyDeleted() async {
     await context.push(Routes.recentlyDeleted);
     await widget.lists.refresh();
@@ -43,38 +40,44 @@ class _AccountScreenState extends State<AccountScreen> {
           title: l10n.accountTitle,
           onBack: () => context.canPop() ? context.pop() : context.go(Routes.home),
           children: [
-            CesProfileCard(
-              label: l10n.fieldDisplayName,
-              displayName: displayName,
-              editLabel: l10n.accountEdit,
-              onEdit: () => unawaited(context.push(Routes.changeDisplayName)),
-            ),
-            const SizedBox(height: _groupGap),
-            CesActionCard(
-              icon: CesIcons.recentlyDeleted,
-              label: l10n.listsRecentlyDeleted,
-              onPressed: () => unawaited(_openRecentlyDeleted()),
-            ),
-            const SizedBox(height: _cardGap),
-            CesActionCard(
-              icon: CesIcons.privacy,
-              label: l10n.accountPrivacyPolicy,
-              onPressed: () => unawaited(context.push(Routes.privacyPolicy)),
-            ),
-            const SizedBox(height: _cardGap),
-            CesActionCard(
-              icon: CesIcons.server,
-              label: l10n.userMenuServerStatus,
-              onPressed: () => unawaited(context.push(Routes.serverStatus)),
-            ),
-            const SizedBox(height: _groupGap),
-            CesActionCard(label: l10n.userMenuSignOut, onPressed: () => unawaited(widget.session.signOut())),
-            const SizedBox(height: _cardGap),
-            CesActionCard(
-              icon: CesIcons.delete,
-              label: l10n.accountDelete,
-              destructive: true,
-              onPressed: () => unawaited(showDeleteAccountSheet(context, session: widget.session, lists: widget.lists)),
+            CesAccountSections(
+              sections: [
+                [
+                  CesUserCard(
+                    label: l10n.fieldDisplayName,
+                    displayName: displayName,
+                    editLabel: l10n.accountEdit,
+                    onEdit: () => unawaited(context.push(Routes.changeDisplayName)),
+                  ),
+                ],
+                [
+                  CesActionCard(
+                    icon: CesIcons.recentlyDeleted,
+                    label: l10n.listsRecentlyDeleted,
+                    onPressed: () => unawaited(_openRecentlyDeleted()),
+                  ),
+                  CesActionCard(
+                    icon: CesIcons.privacy,
+                    label: l10n.accountPrivacyPolicy,
+                    onPressed: () => unawaited(context.push(Routes.privacyPolicy)),
+                  ),
+                  CesActionCard(
+                    icon: CesIcons.server,
+                    label: l10n.userMenuServerStatus,
+                    onPressed: () => unawaited(context.push(Routes.serverStatus)),
+                  ),
+                ],
+                [
+                  CesActionCard(label: l10n.userMenuSignOut, onPressed: () => unawaited(widget.session.signOut())),
+                  CesActionCard(
+                    icon: CesIcons.delete,
+                    label: l10n.accountDelete,
+                    destructive: true,
+                    onPressed: () =>
+                        unawaited(showDeleteAccountSheet(context, session: widget.session, lists: widget.lists)),
+                  ),
+                ],
+              ],
             ),
           ],
         );

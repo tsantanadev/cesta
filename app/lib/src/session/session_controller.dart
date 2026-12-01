@@ -183,6 +183,10 @@ class SessionController extends ChangeNotifier {
   /// anything paused by [beforeDeleteAccount] (such as syncing) can resume.
   void Function()? onDeleteAccountFailed;
 
+  /// Runs after [deleteAccount] succeeds and wipes local data, before signing
+  /// out (e.g. to clear in-memory state such as a kept deep link).
+  void Function()? onAccountDeleted;
+
   Future<void> signOut() async {
     try {
       await beforeSignOut?.call();
@@ -225,6 +229,7 @@ class SessionController extends ChangeNotifier {
       return failure;
     }
     await _db.clearAllUserData();
+    onAccountDeleted?.call();
     try {
       await _auth.signOut();
     } catch (_) {
