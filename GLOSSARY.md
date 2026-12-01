@@ -81,7 +81,7 @@ What Add items offers before anything is typed: the most recent distinct names f
 _Avoid_: Past items, recent items, favourites
 
 **Undo window**:
-The few seconds after an Item is added or removed during which a Toast offers Undo. A removal reaches the other Members only once the Undo window has closed, so undoing it changes nothing for them.
+The few seconds after an Item is removed during which a Toast offers Undo. Adding an Item has no Undo window: the new Item shows on the List straight away, and the Member opens it to change or remove it. A removal reaches the other Members only once the Undo window has closed, so undoing it changes nothing for them.
 _Avoid_: Grace period, undo timeout
 
 ### Future
