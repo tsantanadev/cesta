@@ -19,6 +19,16 @@ List<ShownItem> listMatches(List<ShownItem> items, String query) => [
     if (item.checked && nameMatches(item.name, query)) item,
 ];
 
+/// The Item on the List ([items], to buy or In the basket) named exactly
+/// [name], ignoring case, accents and surrounding spaces ("pao" is "Pão"),
+/// or null. Pressing add on Add items opens it instead of adding a
+/// duplicate; a name that only partly matches is added.
+ShownItem? sameName(List<ShownItem> items, String name) {
+  final key = _key(name);
+  if (key.isEmpty) return null;
+  return items.where((item) => _key(item.name) == key).firstOrNull;
+}
+
 /// The entries of a List's Item [history] (most recent first) to offer on
 /// Add items: each name once, as last bought, leaving out names already on
 /// the List ([onList]), to buy or In the basket, since the List's own Item

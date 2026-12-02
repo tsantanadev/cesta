@@ -746,7 +746,7 @@ abstract class AppLocalizations {
   /// **'Uncheck'**
   String get itemUncheck;
 
-  /// Screen reader hint on an Item tag under Matches: tapping it opens that Item instead of adding another.
+  /// Screen reader hint on a tag of an Item on the List, on Add items (under Matches, or in the row of the newest Items): tapping it opens that Item.
   ///
   /// In en, this message translates to:
   /// **'Open'**
@@ -764,7 +764,7 @@ abstract class AppLocalizations {
   /// **'Bought before'**
   String get addItemsBoughtBefore;
 
-  /// Screen reader hint on the tag of an Item from the List's Item history, on Add items: tapping it adds it to the List again, as last bought.
+  /// Screen reader hint on Add items on the tag of an Item from the List's Item history (tapping it adds it to the List again, as last bought), or under Matches of an Item In the basket (tapping it puts it back to buy).
   ///
   /// In en, this message translates to:
   /// **'Add'**
@@ -872,13 +872,7 @@ abstract class AppLocalizations {
   /// **'pack'**
   String get unitPack;
 
-  /// Toast after adding an Item; it has an Undo action.
-  ///
-  /// In en, this message translates to:
-  /// **'{item} added to {list}'**
-  String itemAdded(String item, String list);
-
-  /// Toast action that removes the Item just added.
+  /// Toast action that brings back the Item just removed.
   ///
   /// In en, this message translates to:
   /// **'Undo'**
@@ -908,7 +902,7 @@ abstract class AppLocalizations {
   /// **'{count, plural, =0{Offline} =1{Offline · 1 change waiting to sync} other{Offline · {count} changes waiting to sync}}'**
   String listOffline(int count);
 
-  /// Subtitle of a List with no Items (Figma 15 Empty list).
+  /// Subtitle of a List with no Items (Figma 15 Empty list), and what Add items shows in place of the newest Items when there are none to buy.
   ///
   /// In en, this message translates to:
   /// **'Nothing to buy yet'**

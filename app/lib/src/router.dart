@@ -27,6 +27,7 @@ import 'sharing/share_link_screen.dart';
 import 'sharing/share_list_screen.dart';
 import 'sharing/sharing.dart';
 import 'sync/sync_engine.dart';
+import 'ui/components.dart' show CesSheetPage;
 
 /// Screens a signed-out visitor may see.
 const _signedOutRoutes = {Routes.welcome, Routes.signIn, Routes.signUp, Routes.resetPassword};
@@ -136,8 +137,17 @@ GoRouter buildRouter({
       routes: [
         GoRoute(
           path: 'add',
-          builder: (_, state) =>
-              AddItemsScreen(listId: state.pathParameters['listId']!, session: session, lists: lists, items: items),
+          // A sheet over the List (Figma "05 Add items v2").
+          pageBuilder: (_, state) => CesSheetPage<void>(
+            key: state.pageKey,
+            child: AddItemsScreen(
+              listId: state.pathParameters['listId']!,
+              session: session,
+              lists: lists,
+              items: items,
+              itemLimit: sync.itemLimit,
+            ),
+          ),
         ),
         GoRoute(
           path: 'share',

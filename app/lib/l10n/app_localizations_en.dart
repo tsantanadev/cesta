@@ -440,11 +440,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get unitPack => 'pack';
 
   @override
-  String itemAdded(String item, String list) {
-    return '$item added to $list';
-  }
-
-  @override
   String get itemUndo => 'Undo';
 
   @override

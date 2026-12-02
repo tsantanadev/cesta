@@ -131,7 +131,6 @@
   "unitL": "L",
   "unitMl": "ml",
   "unitPack": "pct",
-  "itemAdded": "{item} adicionado a {list}",
   "itemUndo": "Desfazer",
   "errorItemNameRequired": "Digite um nome.",
   "errorItemNameTooLong": "Use até {max} caracteres.",

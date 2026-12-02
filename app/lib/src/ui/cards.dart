@@ -210,7 +210,7 @@ class CesItemTile extends StatelessWidget {
     required this.name,
     this.icon,
     this.quantity,
-    this.size = 112,
+    this.size = defaultSize,
     this.onTap,
     this.onLongPress,
     this.semanticHint,
@@ -219,7 +219,7 @@ class CesItemTile extends StatelessWidget {
 
   /// An empty white tag (Figma "Item tile" State=Suggestion 3:39, as the empty
   /// List shows it): Branco with a Checked outline and hole.
-  const CesItemTile.blank({super.key, this.size = 112})
+  const CesItemTile.blank({super.key, this.size = defaultSize})
     : name = '',
       icon = null,
       quantity = null,
@@ -243,8 +243,15 @@ class CesItemTile extends StatelessWidget {
   /// What tapping does, for screen readers (e.g. "Check").
   final String? semanticHint;
 
-  /// Where the hanging string meets the tile, from its top-left corner.
+  /// A tag's side as the List shows it.
+  static const defaultSize = 112.0;
+
+  /// Where the hanging string meets the tile, from its top-left corner, at
+  /// [defaultSize].
   static const holeCentre = Offset(56, 10);
+
+  /// Where the hole is on a tag [size] wide: centred along the top edge.
+  static Offset holeOn(double size) => Offset(size / 2, holeCentre.dy);
 
   /// The quantity on a List's tag (Figma text 2eywko): Bricolage 24, -2%.
   static const _quantityStyle = TextStyle(
@@ -349,8 +356,8 @@ class CesItemTile extends StatelessWidget {
             Positioned.fill(child: tile),
             // The hole, in the screen's ground colour.
             Positioned(
-              left: holeCentre.dx - 4,
-              top: holeCentre.dy - 4,
+              left: holeOn(size).dx - 4,
+              top: holeOn(size).dy - 4,
               child: IgnorePointer(
                 child: Container(
                   width: 8,
@@ -366,6 +373,88 @@ class CesItemTile extends StatelessWidget {
       ),
     );
   }
+}
+
+/// A tag that has just been hung: it drops about 28 dp onto its hook, fading
+/// in with a slight overshoot, then swings about its hole ([pivot], from its
+/// top-left corner) like a damped pendulum until it settles at about 1.3 s
+/// (Figma "05 Add items v2 — just added", the "Pin (tag hole)" Motion).
+///
+/// With [swing] false, or when the platform asks for reduced motion, [child]
+/// just shows.
+class CesSwingIn extends StatefulWidget {
+  const CesSwingIn({super.key, required this.swing, required this.pivot, required this.child});
+
+  final bool swing;
+  final Offset pivot;
+  final Widget child;
+
+  @override
+  State<CesSwingIn> createState() => _CesSwingInState();
+}
+
+class _CesSwingInState extends State<CesSwingIn> with SingleTickerProviderStateMixin {
+  late final _controller = AnimationController(vsync: this, duration: const Duration(milliseconds: 1300));
+  var _started = false;
+
+  /// Where the drop ends and the swinging starts, as a fraction of the whole.
+  static const _dropEnd = 0.2 / 1.3;
+
+  static final _drop = Tween(
+    begin: -28.0,
+    end: 0.0,
+  ).chain(CurveTween(curve: const Interval(0, _dropEnd, curve: Curves.easeOutBack)));
+
+  static final _fade = CurveTween(curve: const Interval(0, _dropEnd, curve: Curves.easeOut));
+
+  /// Each swing takes the same time and goes less far than the last.
+  static final _degrees = TweenSequence([
+    for (final (from, to) in const [(0.0, -14.0), (-14.0, 9.0), (9.0, -5.0), (-5.0, 2.5), (2.5, -1.0), (-1.0, 0.0)])
+      TweenSequenceItem(
+        tween: Tween(begin: from, end: to).chain(CurveTween(curve: Curves.easeInOut)),
+        weight: 1,
+      ),
+  ]).chain(CurveTween(curve: const Interval(_dropEnd, 1)));
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_started) return;
+    _started = true;
+    if (widget.swing && !MediaQuery.disableAnimationsOf(context)) {
+      _controller.forward();
+    } else {
+      _controller.value = 1;
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+    animation: _controller,
+    child: widget.child,
+    builder: (context, child) {
+      if (_controller.isCompleted) return child!;
+      final t = _controller.value;
+      return Opacity(
+        opacity: _fade.transform(t),
+        child: Transform.translate(
+          offset: Offset(0, _drop.transform(t)),
+          child: Transform.rotate(
+            angle: _degrees.transform(t) * math.pi / 180,
+            alignment: Alignment.topLeft,
+            origin: widget.pivot,
+            child: child,
+          ),
+        ),
+      );
+    },
+  );
 }
 
 /// Where a [CesItemTile] hangs in a [_HangingTiles] canvas: its top-left

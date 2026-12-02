@@ -1,5 +1,6 @@
 import 'package:cesta/src/api/generated/cesta_api.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'harness/harness.dart';
 
@@ -22,9 +23,10 @@ void main() {
     expect(find.text('Bought before'), findsOneWidget);
     expect(h.fromItemHistory(), ['Bananas', '1.5 kg Rice']);
 
-    await h.tap(find.widgetWithText(CesItemTile, 'Rice'));
+    await h.tapInMatchesOrBoughtBefore('Rice');
 
-    expect(find.text('Rice added to Weekend feira'), findsOneWidget);
+    expect(h.newestItems(), ['Coffee', '1.5 kg Rice']);
+    expect(find.byType(SnackBar), findsNothing);
     expect(h.fromItemHistory(), ['Bananas']); // Rice is to buy again
     await h.tap(find.text('Done'));
     expect(h.tags(), ['Coffee', '1.5 kg Rice']);
@@ -38,7 +40,9 @@ void main() {
     expect(h.api.serverItem('Rice').note?.value, 'brown');
   });
 
-  testWidgets('Undo on the Toast of an Item added from Bought before removes the Item just added', (tester) async {
+  testWidgets('an Item added from Bought before by mistake is removed from the newest row and offered again', (
+    tester,
+  ) async {
     final h = Harness(tester);
     final ana = h.signedIn();
     final list = h.api.addList(ana, name: 'Weekend feira');
@@ -48,12 +52,14 @@ void main() {
     await h.openList('Weekend feira');
     await h.tap(find.text('Add an item'));
 
-    await h.tap(find.widgetWithText(CesItemTile, 'Bananas'));
-    await h.tap(find.text('Undo'));
+    await h.tapInMatchesOrBoughtBefore('Bananas');
+    await h.tapNewest('Bananas');
+    await h.tap(find.text('Remove item'));
 
+    expect(h.newestItems(), isEmpty);
     expect(h.fromItemHistory(), ['Bananas']);
-    await h.tap(find.text('Done'));
-    expect(h.tags(), isEmpty);
+    await tester.pump(const Duration(seconds: 10));
+    await tester.pumpAndSettle();
     expect(h.api.itemsToBuy(list), isEmpty);
   });
 
@@ -98,39 +104,41 @@ void main() {
       expect(h.matches(), ['2 L leite']);
       expect(h.fromItemHistory(), ['Leite condensado']);
 
-      await h.tap(find.widgetWithText(CesItemTile, 'Leite condensado'));
+      await h.tapInMatchesOrBoughtBefore('Leite condensado');
 
-      expect(find.text('Leite condensado added to Weekend feira'), findsOneWidget);
+      expect(h.newestItems(), ['2 L leite', 'Leite condensado']);
+      expect(find.byType(SnackBar), findsNothing);
       expect(find.text('LEITE'), findsNothing); // the search is cleared for the next one
       expect(h.fromItemHistory(), ['Coffee']);
       expect(h.api.itemsToBuy(list), ['leite', 'Leite condensado']);
     },
   );
 
-  testWidgets('a name In the basket shows as the List’s Item, not from the Item history; tapping it opens that Item', (
-    tester,
-  ) async {
-    final h = Harness(tester);
-    final ana = h.signedIn();
-    final list = h.api.addList(ana, name: 'Weekend feira');
-    h.api.addItem(list, name: 'Leite', addedBy: ana, checkedBy: ana);
-    h.api.clearCheckedNow(list, by: ana);
-    h.api.addItem(list, name: 'leite', addedBy: ana, checkedBy: ana);
-    await h.pumpApp();
-    await h.openList('Weekend feira');
-    await h.tap(find.text('Add an item'));
-    expect(h.fromItemHistory(), isEmpty); // leite is In the basket
+  testWidgets(
+    'a name In the basket shows as the List’s Item, not from the Item history; tapping it puts it back to buy',
+    (tester) async {
+      final h = Harness(tester);
+      final ana = h.signedIn();
+      final list = h.api.addList(ana, name: 'Weekend feira');
+      h.api.addItem(list, name: 'Leite', addedBy: ana, checkedBy: ana);
+      h.api.clearCheckedNow(list, by: ana);
+      h.api.addItem(list, name: 'leite', addedBy: ana, checkedBy: ana);
+      await h.pumpApp();
+      await h.openList('Weekend feira');
+      await h.tap(find.text('Add an item'));
+      expect(h.fromItemHistory(), isEmpty); // leite is In the basket
 
-    await h.search('Leite');
+      await h.search('Leite');
 
-    expect(h.matches(), ['leite']);
-    expect(h.fromItemHistory(), isEmpty);
+      expect(h.matches(), isEmpty); // not to buy
+      expect(h.fromItemHistory(), ['leite']); // the List's own, not the history's Leite
 
-    await h.tap(find.widgetWithText(CesItemTile, 'leite'));
+      await h.tapInMatchesOrBoughtBefore('leite');
 
-    expect(find.text('Edit item'), findsOneWidget);
-    expect(find.text('Checked by you'), findsOneWidget);
-    expect(h.api.itemsInBasket(list), ['leite']);
-    expect(h.api.itemsToBuy(list), isEmpty);
-  });
+      expect(find.text('Edit item'), findsNothing);
+      expect(h.newestItems(), ['leite']);
+      expect(h.api.itemsToBuy(list), ['leite']);
+      expect(h.api.itemsInBasket(list), isEmpty);
+    },
+  );
 }

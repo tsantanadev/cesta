@@ -179,12 +179,17 @@ class CesBackButton extends StatelessWidget {
 }
 
 /// The search field of Add items (Figma "Field" 4:273): a 52 dp white pill
-/// with a Folha outline and a magnifying glass.
+/// with a Folha outline, a magnifying glass and a [placeholder]. The
+/// keyboard's action key runs [onSubmitted] and leaves the keyboard open, so
+/// the Member can type the next Item. An [error] turns the outline red and
+/// shows under the field.
 class CesSearchField extends StatelessWidget {
   const CesSearchField({
     super.key,
     required this.controller,
     required this.label,
+    this.placeholder,
+    this.error,
     this.onChanged,
     this.onSubmitted,
     this.autofocus = false,
@@ -194,19 +199,29 @@ class CesSearchField extends StatelessWidget {
 
   /// What the field is, for screen readers.
   final String label;
+
+  /// Shown while the field is empty.
+  final String? placeholder;
+
+  /// What's wrong with what's typed, e.g. that it's too long.
+  final String? error;
   final ValueChanged<String>? onChanged;
   final ValueChanged<String>? onSubmitted;
   final bool autofocus;
 
+  /// The pill's height, so actions beside it can match its vertical centre.
+  static const fieldHeight = 52.0;
+
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    return Container(
-      height: 52,
+    final error = this.error;
+    final field = Container(
+      height: fieldHeight,
       padding: const EdgeInsets.symmetric(horizontal: 16),
       decoration: ShapeDecoration(
         color: scheme.surfaceContainerLowest,
-        shape: StadiumBorder(side: BorderSide(color: scheme.primary, width: 2)),
+        shape: StadiumBorder(side: BorderSide(color: error == null ? scheme.primary : scheme.error, width: 2)),
       ),
       child: Row(
         children: [
@@ -219,17 +234,18 @@ class CesSearchField extends StatelessWidget {
                 controller: controller,
                 onChanged: onChanged,
                 onSubmitted: onSubmitted,
+                // Keeps the keyboard open after the action key.
+                onEditingComplete: () {},
                 autofocus: autofocus,
-                textInputAction: TextInputAction.done,
+                // Flutter can't label the key "add" itself; "go" is the
+                // closest the platforms offer.
+                textInputAction: TextInputAction.go,
                 textCapitalization: TextCapitalization.sentences,
                 cursorColor: scheme.primary,
-                style: TextStyle(
-                  fontFamily: CestaFonts.family,
-                  fontWeight: FontWeight.w500,
-                  fontSize: 17,
-                  color: scheme.onSurface,
-                ),
-                decoration: const InputDecoration(
+                style: CestaTextType.search.copyWith(color: scheme.onSurface),
+                decoration: InputDecoration(
+                  hintText: placeholder,
+                  hintStyle: CestaTextType.search.copyWith(color: scheme.onSurfaceVariant),
                   filled: false,
                   isCollapsed: true,
                   border: InputBorder.none,
@@ -241,6 +257,24 @@ class CesSearchField extends StatelessWidget {
           ),
         ],
       ),
+    );
+    if (error == null) return field;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        field,
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 6, 16, 0),
+          child: Semantics(
+            liveRegion: true,
+            child: Text(
+              error,
+              style: TextStyle(fontFamily: CestaFonts.family, fontSize: 13, color: scheme.error),
+            ),
+          ),
+        ),
+      ],
     );
   }
 }
@@ -550,15 +584,7 @@ class CesListHeading extends StatelessWidget {
           child: Text(title, style: CestaDisplayType.screenTitle.copyWith(color: scheme.onSurface)),
         ),
         const SizedBox(height: 4),
-        Text(
-          summary,
-          style: TextStyle(
-            fontFamily: CestaFonts.family,
-            fontWeight: FontWeight.w500,
-            fontSize: 15,
-            color: scheme.onSurfaceVariant,
-          ),
-        ),
+        Text(summary, style: CestaTextType.summary.copyWith(color: scheme.onSurfaceVariant)),
         if (status case final status?) ...[const SizedBox(height: 10), CesStatusPill(label: status)],
       ],
     );

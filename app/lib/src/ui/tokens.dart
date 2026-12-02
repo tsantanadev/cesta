@@ -192,6 +192,17 @@ class CestaPalette extends ThemeExtension<CestaPalette> {
         );
 }
 
+/// Text styles in Plus Jakarta Sans. Sizes are in logical pixels and scale
+/// with the user's text size; colours come from the theme.
+abstract final class CestaTextType {
+  /// A line under a heading, e.g. a List's "3 to buy, 1 in the basket", or
+  /// "Nothing to buy yet" in its place.
+  static const summary = TextStyle(fontFamily: CestaFonts.family, fontWeight: FontWeight.w500, fontSize: 15);
+
+  /// What's typed in Add items' search field, and its placeholder.
+  static const search = TextStyle(fontFamily: CestaFonts.family, fontWeight: FontWeight.w500, fontSize: 17);
+}
+
 /// Display text styles in Bricolage Grotesque. Sizes are in logical pixels
 /// and scale with the user's text size; colours come from the theme.
 abstract final class CestaDisplayType {
