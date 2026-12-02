@@ -751,6 +751,21 @@ class AppLocalizationsEn extends AppLocalizations {
   String get accountDelete => 'Delete account';
 
   @override
+  String get accountLanguage => 'Language';
+
+  @override
+  String get accountTheme => 'Theme';
+
+  @override
+  String get accountPhoneSetting => 'Phone setting';
+
+  @override
+  String get accountThemeLight => 'Light';
+
+  @override
+  String get accountThemeDark => 'Dark';
+
+  @override
   String get privacyUpdated => 'Updated November 2026';
 
   @override

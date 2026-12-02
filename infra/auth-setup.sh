@@ -208,9 +208,13 @@ ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 TF_DIR="$ROOT/infra/terraform/envs/$ENV_NAME"
 TFVARS="$TF_DIR/terraform.tfvars"
 PROJECT=$(sed -nE 's/^project_id[[:space:]]*=[[:space:]]*"([^"]+)".*/\1/p' "$TFVARS")
-ANDROID_JSON="$ROOT/app/android/app/google-services.json"
-IOS_PLIST="$ROOT/app/ios/Runner/GoogleService-Info.plist"
-INFO_PLIST="$ROOT/app/ios/Runner/Info.plist"
+if [[ "$ENV_NAME" == dev ]]; then
+  APP_ID="dev.tsantana.cesta.dev"
+else
+  APP_ID="dev.tsantana.cesta"
+fi
+ANDROID_JSON="$ROOT/app/android/app/src/$ENV_NAME/google-services.json"
+IOS_PLIST="$ROOT/app/ios/Runner/Firebase/$ENV_NAME/GoogleService-Info.plist"
 PB=/usr/libexec/PlistBuddy
 tf() { terraform -chdir="$TF_DIR" "$@"; }
 
@@ -246,12 +250,12 @@ open_url "https://console.firebase.google.com/project/$PROJECT/settings/general"
 if confirm "Did you already enable a sign-in method in Authentication (e.g. Email/Password)?"; then
   tf import module.environment.google_identity_platform_config.auth "projects/$PROJECT/config" || warn "import failed; check above"
 fi
-if confirm "Is an Android app (dev.tsantana.cesta) already listed under 'Your apps'?"; then
+if confirm "Is an Android app ($APP_ID) already listed under 'Your apps'?"; then
   step "Click the Android app and copy its App ID (looks like 1:1234567890:android:abc123)."
   ask ANDROID_APP_ID "Android App ID:"
   tf import module.environment.google_firebase_android_app.cesta "projects/$PROJECT/androidApps/$ANDROID_APP_ID" || warn "import failed; check above"
 fi
-if confirm "Is an iOS app (dev.tsantana.cesta) already listed under 'Your apps'?"; then
+if confirm "Is an iOS app ($APP_ID) already listed under 'Your apps'?"; then
   step "Click the iOS app and copy its App ID (looks like 1:1234567890:ios:abc123)."
   ask IOS_APP_ID "iOS App ID:"
   tf import module.environment.google_firebase_apple_app.cesta "projects/$PROJECT/iosApps/$IOS_APP_ID" || warn "import failed; check above"
@@ -262,7 +266,7 @@ say "Google sign-in on Android only works for builds signed with a registered ke
 say "We'll read your debug keystore's fingerprints (public values) into $TFVARS."
 KEYSTORE="${ANDROID_KEYSTORE:-$HOME/.android/debug.keystore}"
 if [[ ! -f "$KEYSTORE" ]]; then
-  warn "No keystore at $KEYSTORE. Build the Android app once (flutter run) to create it, then run this again."
+  warn "No keystore at $KEYSTORE. Build the Android app once (flutter run --flavor $ENV_NAME) to create it, then run this again."
   warn "For a release key, run with ANDROID_KEYSTORE=/path/to/key.jks (the password prompt comes from keytool)."
   exit 1
 fi
@@ -308,6 +312,7 @@ pause "Press Enter once Google shows as Enabled"
 stage "Write the app's Firebase config files"
 say "Enabling Google added OAuth clients to the app config, so we refresh Terraform's view first."
 tf apply -refresh-only -input=false -auto-approve >/dev/null
+mkdir -p "$(dirname "$ANDROID_JSON")" "$(dirname "$IOS_PLIST")"
 tf output -raw android_config_file | base64 --decode > "$ANDROID_JSON"
 tf output -raw apple_config_file | base64 --decode > "$IOS_PLIST"
 step "Wrote ${ANDROID_JSON#"$ROOT"/}"
@@ -320,33 +325,33 @@ fi
 note "Both are git-ignored (the repo is public and they hold the Firebase API key). Re-run this wizard to recreate them."
 pause
 
-stage "iOS: Google sign-in URL scheme"
+stage "iOS: verify Google sign-in client IDs"
 REVERSED=$("$PB" -c 'Print :REVERSED_CLIENT_ID' "$IOS_PLIST" 2>/dev/null || true)
 CLIENT_ID=$("$PB" -c 'Print :CLIENT_ID' "$IOS_PLIST" 2>/dev/null || true)
 if [[ -z "$REVERSED" || -z "$CLIENT_ID" ]]; then
-  warn "GoogleService-Info.plist has no CLIENT_ID yet (Google not enabled when it was fetched). Re-run this wizard."
-  SKIPPED+=("iOS URL scheme (REVERSED_CLIENT_ID)")
+  warn "GoogleService-Info.plist has no CLIENT_ID or REVERSED_CLIENT_ID yet (Google not enabled when it was fetched). Re-run this wizard."
+  SKIPPED+=("re-run once GoogleService-Info.plist has CLIENT_ID and REVERSED_CLIENT_ID")
 else
-  "$PB" -c 'Delete :CFBundleURLTypes' "$INFO_PLIST" 2>/dev/null || true
-  "$PB" -c 'Add :CFBundleURLTypes array' \
-        -c 'Add :CFBundleURLTypes:0 dict' \
-        -c 'Add :CFBundleURLTypes:0:CFBundleTypeRole string Editor' \
-        -c 'Add :CFBundleURLTypes:0:CFBundleURLSchemes array' \
-        -c "Add :CFBundleURLTypes:0:CFBundleURLSchemes:0 string $REVERSED" "$INFO_PLIST"
-  "$PB" -c 'Delete :GIDClientID' "$INFO_PLIST" 2>/dev/null || true
-  "$PB" -c "Add :GIDClientID string $CLIENT_ID" "$INFO_PLIST"
-  step "Info.plist: Google sign-in URL scheme and GIDClientID set."
+  step "Verified CLIENT_ID and REVERSED_CLIENT_ID in ${IOS_PLIST#"$ROOT"/}."
 fi
-note "The Runner build phase (app/ios/scripts/cesta_build_phase.sh) bundles the plist; no Xcode step needed."
+note "The Runner build phase (app/ios/scripts/cesta_build_phase.sh) bundles the flavor plist and"
+note "injects GIDClientID and CFBundleURLSchemes into the built Info.plist at build time."
 pause
 
 stage "Try it"
-say "Sign in once with each method against the local backend (it accepts tokens from cesta-dev):"
-step "Terminal 1: cd backend && make dev"
-step "Terminal 2: cd app && flutter run   (iOS Simulator; Android emulator: --dart-define=API_BASE_URL=http://10.0.2.2:8080)"
-step "iPhone: app/tool/run-iphone.sh"
+say "Sign in once with each method using the $ENV_NAME flavor ($APP_ID):"
+if [[ "$ENV_NAME" == dev ]]; then
+  step "Local backend (optional): cd backend && make dev"
+  step "iOS Simulator: cd app && flutter run --flavor $ENV_NAME"
+  step "Android emulator (local backend): cd app && flutter run --flavor $ENV_NAME --dart-define=API_BASE_URL=http://10.0.2.2:8080"
+  step "iPhone: app/tool/run-iphone.sh"
+else
+  step "iOS Simulator / device: cd app && flutter run --flavor $ENV_NAME"
+  step "Android emulator / device: cd app && flutter run --flavor $ENV_NAME"
+fi
 step "Create an account with email + password, confirm the name, sign out."
 step "Continue with Google, sign out. Forgot password? → check the email arrives."
+note "Remember to sync 'terraform -chdir=$TF_DIR output github_variables' to the $ENV_NAME GitHub environment."
 note "After the next deploy, check per-IP rate limiting sees real client addresses: if users"
 note "get 429s together, TRUSTED_PROXY_HOPS in infra/terraform/modules/environment/run.tf is wrong."
 pause "Press Enter when done"

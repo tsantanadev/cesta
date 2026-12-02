@@ -4,72 +4,82 @@ import 'action_row.dart';
 import 'icons.dart';
 import 'tokens.dart';
 
-/// Shared Cesta bottom-sheet chrome (Figma 32:1492, 32:1390, 32:1138):
+/// Shared Cesta bottom-sheet chrome (Figma 32:1492, 32:1390, 32:1138, 79:7034):
 /// 40×4 Checked grabber, title header with round Alface close button, and
-/// keyboard-safe bottom padding.
+/// keyboard-safe bottom padding. When [scrollBody] is false, [child] manages
+/// its own scrolling inside a `Flexible` slot below the pinned header.
 class _CesSheet extends StatelessWidget {
-  const _CesSheet({required this.sectionGap, required this.child, this.title, this.subtitle, this.closeTooltip});
+  const _CesSheet({
+    required this.sectionGap,
+    required this.child,
+    this.title,
+    this.subtitle,
+    this.closeTooltip,
+    this.scrollBody = true,
+  });
 
   final double sectionGap;
   final String? title;
   final String? subtitle;
   final String? closeTooltip;
+  final bool scrollBody;
   final Widget child;
 
   static const _horizontalPadding = 20.0;
   static const _topPadding = 10.0;
   static const _bottomPadding = 34.0;
+  static const _contentPadding = EdgeInsets.fromLTRB(_horizontalPadding, _topPadding, _horizontalPadding, 0);
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final tooltip = closeTooltip ?? MaterialLocalizations.of(context).closeButtonTooltip;
+    final column = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const CesSheetGrabber(),
+        SizedBox(height: sectionGap),
+        if (title != null || subtitle != null) ...[
+          Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (title case final title?)
+                      Text(
+                        title,
+                        style: TextStyle(
+                          fontFamily: CestaFonts.family,
+                          fontWeight: FontWeight.w700,
+                          fontSize: 17,
+                          color: scheme.onSurface,
+                        ),
+                      ),
+                    if (subtitle case final subtitle?)
+                      Text(subtitle, style: theme.textTheme.bodyMedium?.copyWith(color: scheme.onSurfaceVariant)),
+                  ],
+                ),
+              ),
+              SizedBox(width: context.spacing.sm),
+              _SheetCloseButton(tooltip: tooltip),
+            ],
+          ),
+          SizedBox(height: sectionGap),
+        ],
+        if (scrollBody) child else Flexible(child: child),
+      ],
+    );
     return Padding(
       padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
       child: SafeArea(
         top: false,
         minimum: const EdgeInsets.only(bottom: _bottomPadding),
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(_horizontalPadding, _topPadding, _horizontalPadding, 0),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              const CesSheetGrabber(),
-              SizedBox(height: sectionGap),
-              if (title != null || subtitle != null) ...[
-                Row(
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          if (title case final title?)
-                            Text(
-                              title,
-                              style: TextStyle(
-                                fontFamily: CestaFonts.family,
-                                fontWeight: FontWeight.w700,
-                                fontSize: 17,
-                                color: scheme.onSurface,
-                              ),
-                            ),
-                          if (subtitle case final subtitle?)
-                            Text(subtitle, style: theme.textTheme.bodyMedium?.copyWith(color: scheme.onSurfaceVariant)),
-                        ],
-                      ),
-                    ),
-                    SizedBox(width: context.spacing.sm),
-                    _SheetCloseButton(tooltip: tooltip),
-                  ],
-                ),
-                SizedBox(height: sectionGap),
-              ],
-              child,
-            ],
-          ),
-        ),
+        child: scrollBody
+            ? SingleChildScrollView(padding: _contentPadding, child: column)
+            : Padding(padding: _contentPadding, child: column),
       ),
     );
   }
@@ -309,6 +319,99 @@ class _SheetCloseButton extends StatelessWidget {
         fixedSize: const Size(36, 36),
         minimumSize: const Size(36, 36),
       ),
+    );
+  }
+}
+
+/// Content specification built inside [showCesPickerSheet]'s modal builder so
+/// localized strings update live if the device locale changes while open.
+class CesPickerSheet {
+  const CesPickerSheet({
+    required this.title,
+    required this.closeTooltip,
+    required this.pinnedOption,
+    required this.options,
+  });
+
+  final String title;
+  final String closeTooltip;
+  final CesPickerOption pinnedOption;
+  final List<CesPickerOption> options;
+}
+
+/// Shows a single-choice picker bottom sheet (Figma "08b Language" 79:7034,
+/// "08c Language, many languages" 80:7204): pinned header, pinned
+/// [CesPickerSheet.pinnedOption], 1 dp divider, and a scrollable list of
+/// [CesPickerSheet.options] capped at 360 dp so the header and default option
+/// stay visible as options grow.
+Future<void> showCesPickerSheet(
+  BuildContext context, {
+  required CesPickerSheet Function(BuildContext sheetContext) builder,
+}) => showModalBottomSheet<void>(
+  context: context,
+  isScrollControlled: true,
+  builder: (sheetContext) {
+    final sheet = builder(sheetContext);
+    final scheme = Theme.of(sheetContext).colorScheme;
+    return _CesSheet(
+      title: sheet.title,
+      closeTooltip: sheet.closeTooltip,
+      sectionGap: 20,
+      scrollBody: false,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          sheet.pinnedOption,
+          const SizedBox(height: 12),
+          Container(height: 1, color: scheme.outlineVariant),
+          const SizedBox(height: 12),
+          Flexible(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxHeight: 360),
+              child: Scrollbar(
+                child: ListView.separated(
+                  shrinkWrap: true,
+                  physics: const ClampingScrollPhysics(),
+                  itemCount: sheet.options.length,
+                  separatorBuilder: (_, _) => const SizedBox(height: 8),
+                  itemBuilder: (context, index) => sheet.options[index],
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  },
+);
+
+/// One selectable option inside [showCesPickerSheet] (Figma "08b Language"
+/// 79:7034): 56 dp minimum height, 16 dp radius, Alface fill, Bold label with
+/// trailing Folha checkmark when [selected], SemiBold when unselected.
+class CesPickerOption extends StatelessWidget {
+  const CesPickerOption({super.key, required this.label, required this.selected, required this.onTap});
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  void _tap(BuildContext context) {
+    Navigator.of(context).pop();
+    onTap();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return ActionRowSurface(
+      backgroundColor: scheme.surface,
+      borderRadius: CestaRadii.card,
+      label: label,
+      labelWeight: selected ? FontWeight.w700 : FontWeight.w600,
+      selected: selected,
+      trailing: selected ? Icon(CesIcons.check, size: 24, color: scheme.primary) : null,
+      onTap: () => _tap(context),
     );
   }
 }

@@ -3,22 +3,51 @@
 // Run: node --test 'hosting/test/*.test.mjs'   (no dependencies)
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync, existsSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, readFileSync, existsSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 import vm from "node:vm";
 
 const hosting = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const repo = path.resolve(hosting, "..");
+const rendererScript = path.join(hosting, "scripts/render-well-known.mjs");
 const config = JSON.parse(readFileSync(path.join(hosting, "firebase.json"), "utf8")).hosting;
 const publicDir = path.join(hosting, config.public);
 const readPublic = (p) => readFileSync(path.join(publicDir, p), "utf8");
 
 // The app identifiers come from the native projects, so the files can't drift from them.
-const iosBundleId = readFileSync(path.join(repo, "app/ios/Runner.xcodeproj/project.pbxproj"), "utf8")
-  .match(/PRODUCT_BUNDLE_IDENTIFIER = ([\w.]+);/)[1];
-const androidAppId = readFileSync(path.join(repo, "app/android/app/build.gradle.kts"), "utf8")
-  .match(/applicationId = "([\w.]+)"/)[1];
+const gradleBuild = readFileSync(path.join(repo, "app/android/app/build.gradle.kts"), "utf8");
+const pbxproj = readFileSync(path.join(repo, "app/ios/Runner.xcodeproj/project.pbxproj"), "utf8");
+const androidBaseAppId = gradleBuild.match(/applicationId = "([\w.]+)"/)[1];
+const androidFlavorBlock = (flavor) =>
+  gradleBuild.match(new RegExp(`create\\("${flavor}"\\)\\s*\\{([\\s\\S]*?)\\n\\s*\\}`))[1];
+const androidAppIdFor = (flavor) => {
+  const suffix = androidFlavorBlock(flavor).match(/applicationIdSuffix = "([^"]+)"/)?.[1] ?? "";
+  return `${androidBaseAppId}${suffix}`;
+};
+const iosBundleIdFor = (flavor) =>
+  readFileSync(path.join(repo, `app/ios/Flutter/${flavor}.xcconfig`), "utf8")
+    .match(/^PRODUCT_BUNDLE_IDENTIFIER\s*=\s*([\w.]+)$/m)[1];
+
+const iosBundleId = iosBundleIdFor("prod");
+const androidAppId = androidAppIdFor("prod");
+
+const runRenderer = (args, env = {}) =>
+  spawnSync(process.execPath, [rendererScript, ...args], {
+    env: { PATH: process.env.PATH, ...env },
+    encoding: "utf8",
+  });
+
+const withTempDir = (fn) => {
+  const dir = mkdtempSync(path.join(tmpdir(), "cesta-well-known-"));
+  try {
+    return fn(dir);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+};
 
 // Firebase Hosting glob: ** matches across slashes, * within one segment.
 const globToRegExp = (glob) =>
@@ -235,4 +264,238 @@ test("/privacy language auto-detection and interactive toggle work across locale
   // Explicit ?lang=pt overrides an English browser locale
   const explicitPt = runPage({ language: "en-US", search: "?lang=pt-BR" });
   assert.equal(explicitPt.doc.documentElement.lang, "pt-BR");
+});
+
+test("render-well-known renders prod .well-known files matching native prod app IDs", () => {
+  const prodAndroidId = androidAppIdFor("prod");
+  const prodIosId = iosBundleIdFor("prod");
+  assert.equal(prodAndroidId, prodIosId);
+
+  withTempDir((outDir) => {
+    const res = runRenderer(["--env", "prod", "--out", outDir], {
+      APP_ID: prodAndroidId,
+      APPLE_TEAM_ID: "ABCDE12345",
+      ANDROID_SHA256_FINGERPRINTS: " AA:BB:CC , , DD:EE:FF ",
+    });
+    assert.equal(res.status, 0, res.stderr);
+
+    const aasa = JSON.parse(readFileSync(path.join(outDir, "apple-app-site-association"), "utf8"));
+    assert.deepEqual(aasa, {
+      applinks: {
+        details: [
+          {
+            appIDs: [`ABCDE12345.${prodIosId}`],
+            components: [{ "/": "/join/*", comment: "Share link (#10)" }],
+          },
+        ],
+      },
+    });
+
+    const assetlinks = JSON.parse(readFileSync(path.join(outDir, "assetlinks.json"), "utf8"));
+    assert.deepEqual(assetlinks, [
+      {
+        relation: ["delegate_permission/common.handle_all_urls"],
+        target: {
+          namespace: "android_app",
+          package_name: prodAndroidId,
+          sha256_cert_fingerprints: ["AA:BB:CC", "DD:EE:FF"],
+        },
+      },
+    ]);
+  });
+});
+
+test("render-well-known renders dev .well-known files with credentials and permissive empty fallbacks", () => {
+  const devAndroidId = androidAppIdFor("dev");
+  const devIosId = iosBundleIdFor("dev");
+  assert.equal(devAndroidId, devIosId);
+  assert.notEqual(devAndroidId, androidAppIdFor("prod"));
+
+  withTempDir((outDir) => {
+    const res = runRenderer(["--env", "dev", "--out", outDir], {
+      APP_ID: devAndroidId,
+      APPLE_TEAM_ID: "DEVTEAM999",
+      ANDROID_SHA256_FINGERPRINTS: "11:22:33",
+    });
+    assert.equal(res.status, 0, res.stderr);
+
+    const aasa = JSON.parse(readFileSync(path.join(outDir, "apple-app-site-association"), "utf8"));
+    assert.deepEqual(aasa.applinks.details[0].appIDs, [`DEVTEAM999.${devIosId}`]);
+
+    const assetlinks = JSON.parse(readFileSync(path.join(outDir, "assetlinks.json"), "utf8"));
+    assert.equal(assetlinks[0].target.package_name, devAndroidId);
+    assert.deepEqual(assetlinks[0].target.sha256_cert_fingerprints, ["11:22:33"]);
+  });
+
+  withTempDir((outDir) => {
+    const res = runRenderer(["--env", "dev", "--out", outDir], {
+      APP_ID: devAndroidId,
+    });
+    assert.equal(res.status, 0, res.stderr);
+
+    const aasa = JSON.parse(readFileSync(path.join(outDir, "apple-app-site-association"), "utf8"));
+    assert.deepEqual(aasa, {
+      applinks: {
+        details: [
+          {
+            appIDs: [],
+            components: [{ "/": "/join/*", comment: "Share link (#10)" }],
+          },
+        ],
+      },
+    });
+
+    const assetlinks = JSON.parse(readFileSync(path.join(outDir, "assetlinks.json"), "utf8"));
+    assert.deepEqual(assetlinks, []);
+  });
+});
+
+test("render-well-known rejects invalid --env and missing or placeholder APP_ID", () => {
+  withTempDir((outDir) => {
+    for (const args of [
+      ["--out", outDir],
+      ["--env", "staging", "--out", outDir],
+    ]) {
+      const res = runRenderer(args, { APP_ID: "dev.tsantana.cesta.dev" });
+      assert.notEqual(res.status, 0, `expected failure for args ${args.join(" ")}`);
+      assert.match(res.stderr, /--env/i);
+    }
+
+    for (const envName of ["dev", "prod"]) {
+      for (const appId of [undefined, "", "   ", "REPLACE_ME_APP_ID"]) {
+        const env = {
+          APPLE_TEAM_ID: "ABCDE12345",
+          ANDROID_SHA256_FINGERPRINTS: "AA:BB:CC",
+        };
+        if (appId !== undefined) env.APP_ID = appId;
+        const res = runRenderer(["--env", envName, "--out", outDir], env);
+        assert.notEqual(res.status, 0, `expected failure for ${envName} with APP_ID=${appId}`);
+        assert.match(res.stderr, /APP_ID/);
+      }
+    }
+  });
+});
+
+test("render-well-known fails fast in prod on missing or placeholder signing credentials", () => {
+  const prodAppId = androidAppIdFor("prod");
+  withTempDir((outDir) => {
+    const invalidCases = [
+      {
+        name: "missing APPLE_TEAM_ID",
+        env: { APP_ID: prodAppId, ANDROID_SHA256_FINGERPRINTS: "AA:BB:CC" },
+        pattern: /APPLE_TEAM_ID/,
+      },
+      {
+        name: "placeholder APPLE_TEAM_ID",
+        env: {
+          APP_ID: prodAppId,
+          APPLE_TEAM_ID: "REPLACE_ME_APPLE_TEAM_ID",
+          ANDROID_SHA256_FINGERPRINTS: "AA:BB:CC",
+        },
+        pattern: /APPLE_TEAM_ID/,
+      },
+      {
+        name: "missing ANDROID_SHA256_FINGERPRINTS",
+        env: { APP_ID: prodAppId, APPLE_TEAM_ID: "ABCDE12345" },
+        pattern: /ANDROID_SHA256_FINGERPRINTS/,
+      },
+      {
+        name: "empty commas ANDROID_SHA256_FINGERPRINTS",
+        env: { APP_ID: prodAppId, APPLE_TEAM_ID: "ABCDE12345", ANDROID_SHA256_FINGERPRINTS: " , , " },
+        pattern: /ANDROID_SHA256_FINGERPRINTS/,
+      },
+      {
+        name: "placeholder ANDROID_SHA256_FINGERPRINTS",
+        env: {
+          APP_ID: prodAppId,
+          APPLE_TEAM_ID: "ABCDE12345",
+          ANDROID_SHA256_FINGERPRINTS: "AA:BB:CC,REPLACE_ME_SHA256_FINGERPRINT",
+        },
+        pattern: /ANDROID_SHA256_FINGERPRINTS/,
+      },
+    ];
+
+    for (const c of invalidCases) {
+      const res = runRenderer(["--env", "prod", "--out", outDir], c.env);
+      assert.notEqual(res.status, 0, `expected prod failure for ${c.name}`);
+      assert.match(res.stderr, c.pattern, `expected stderr for ${c.name}`);
+    }
+  });
+});
+
+test("render-well-known rejects placeholder signing credentials even in dev", () => {
+  const devAppId = androidAppIdFor("dev");
+  withTempDir((outDir) => {
+    const resApple = runRenderer(["--env", "dev", "--out", outDir], {
+      APP_ID: devAppId,
+      APPLE_TEAM_ID: "REPLACE_ME_APPLE_TEAM_ID",
+    });
+    assert.notEqual(resApple.status, 0);
+    assert.match(resApple.stderr, /APPLE_TEAM_ID/);
+
+    const resAndroid = runRenderer(["--env", "dev", "--out", outDir], {
+      APP_ID: devAppId,
+      ANDROID_SHA256_FINGERPRINTS: "REPLACE_ME_SHA256_FINGERPRINT",
+    });
+    assert.notEqual(resAndroid.status, 0);
+    assert.match(resAndroid.stderr, /ANDROID_SHA256_FINGERPRINTS/);
+  });
+});
+
+test("native dev and prod app IDs match across Android, iOS xcconfigs, and Xcode project", () => {
+  const expectedByFlavor = {
+    dev: "dev.tsantana.cesta.dev",
+    prod: "dev.tsantana.cesta",
+  };
+
+  for (const [flavor, expectedId] of Object.entries(expectedByFlavor)) {
+    assert.equal(androidAppIdFor(flavor), expectedId, `Android ${flavor} applicationId mismatch`);
+    assert.equal(iosBundleIdFor(flavor), expectedId, `iOS ${flavor}.xcconfig bundle ID mismatch`);
+
+    for (const mode of ["Debug", "Release", "Profile"]) {
+      const configName = `${mode}-${flavor}`;
+      const match = pbxproj.match(
+        new RegExp(
+          `baseConfigurationReference = [^;]+/\\* ${configName}\\.xcconfig \\*/;[\\s\\S]*?PRODUCT_BUNDLE_IDENTIFIER = ([\\w.]+);[\\s\\S]*?name = "${configName}";`,
+        ),
+      );
+      assert.ok(match, `missing Runner build configuration ${configName} in project.pbxproj`);
+      assert.equal(match[1], expectedId, `project.pbxproj ${configName} bundle ID mismatch`);
+    }
+  }
+});
+
+test("native dev and prod configs each claim only their own Share link host", () => {
+  const manifest = readFileSync(path.join(repo, "app/android/app/src/main/AndroidManifest.xml"), "utf8");
+  const autoVerifyFilters = [...manifest.matchAll(/<intent-filter\b[^>]*android:autoVerify="true"[^>]*>([\s\S]*?)<\/intent-filter>/g)];
+  assert.equal(autoVerifyFilters.length, 1, "expected exactly one autoVerify intent-filter");
+  const dataTags = [...autoVerifyFilters[0][1].matchAll(/<data\b[^>]*>/g)].map((m) => m[0]);
+  assert.equal(dataTags.length, 1, "expected a single <data> element in App Links intent-filter");
+  assert.match(dataTags[0], /android:scheme="https"/);
+  assert.match(dataTags[0], /android:host="\$\{appLinkHost\}"/);
+  assert.match(dataTags[0], /android:pathPrefix="\/join\/"/);
+
+  const expectedHostByFlavor = {
+    dev: "cesta-dev.tsantana.dev",
+    prod: "cesta.tsantana.dev",
+  };
+
+  for (const [flavor, expectedHost] of Object.entries(expectedHostByFlavor)) {
+    const androidHosts = [
+      ...androidFlavorBlock(flavor).matchAll(/manifestPlaceholders\["appLinkHost"\]\s*=\s*"([^"]+)"/g),
+    ].map((m) => m[1]);
+    assert.deepEqual(androidHosts, [expectedHost], `Android ${flavor} must claim only ${expectedHost}`);
+
+    const xcconfig = readFileSync(path.join(repo, `app/ios/Flutter/${flavor}.xcconfig`), "utf8");
+    const entitlementsRel = xcconfig.match(/^CESTA_ENTITLEMENTS\s*=\s*(\S+)$/m)?.[1];
+    assert.equal(entitlementsRel, `Runner/Runner-${flavor}.entitlements`);
+
+    const entitlements = readFileSync(path.join(repo, "app/ios", entitlementsRel), "utf8");
+    const domainsBlock = entitlements.match(
+      /<key>com\.apple\.developer\.associated-domains<\/key>\s*<array>([\s\S]*?)<\/array>/,
+    )?.[1];
+    assert.ok(domainsBlock, `missing associated-domains array in ${entitlementsRel}`);
+    const domains = [...domainsBlock.matchAll(/<string>([^<]+)<\/string>/g)].map((m) => m[1]);
+    assert.deepEqual(domains, [`applinks:${expectedHost}`], `iOS ${flavor} must claim only ${expectedHost}`);
+  }
 });
