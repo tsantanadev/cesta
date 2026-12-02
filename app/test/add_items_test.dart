@@ -68,6 +68,33 @@ void main() {
     expect(find.semantics.byLabel('Nothing to buy yet'), findsNothing);
   });
 
+  testWidgets('the search field stays in the same place as the List and sheet content change', (tester) async {
+    final h = Harness(tester);
+    final ana = h.signedIn();
+    final list = h.api.addList(ana, name: 'Weekend feira');
+    h.api.addItem(list, name: 'Milk', addedBy: ana, checkedBy: ana);
+    await h.pumpApp();
+    await h.openList('Weekend feira');
+    await h.tap(find.text('Clear checked'));
+    await h.tap(find.text('Add an item'));
+
+    double fieldTop() => tester.getTopLeft(find.byType(CesSearchField)).dy;
+    final initial = fieldTop();
+
+    // Exhausting Bought before and moving the List from empty to populated.
+    await h.tapInMatchesOrBoughtBefore('Milk');
+    expect(fieldTop(), initial);
+
+    // Typing shows "Add … as a new item" below the field.
+    await h.search('Tomatoes');
+    expect(fieldTop(), initial);
+
+    // Submitting clears "Add … as a new item" and adds to the newest row.
+    await tester.testTextInput.receiveAction(TextInputAction.go);
+    await tester.pumpAndSettle();
+    expect(fieldTop(), initial);
+  });
+
   testWidgets('pressing add on the exact name of an Item to buy, in another case and accents, opens it instead', (
     tester,
   ) async {

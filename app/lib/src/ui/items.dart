@@ -209,12 +209,15 @@ class CesSearchField extends StatelessWidget {
   final ValueChanged<String>? onSubmitted;
   final bool autofocus;
 
+  /// The pill's height, so actions beside it can match its vertical centre.
+  static const fieldHeight = 52.0;
+
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final error = this.error;
     final field = Container(
-      height: 52,
+      height: fieldHeight,
       padding: const EdgeInsets.symmetric(horizontal: 16),
       decoration: ShapeDecoration(
         color: scheme.surfaceContainerLowest,

@@ -207,84 +207,41 @@ class _AddItemsScreenState extends State<AddItemsScreen> {
     ),
   );
 
-  /// The List cut down to one row: its newest Items to buy, oldest first,
-  /// so the newest is on the right; or, with none, "Nothing to buy yet" in
-  /// the same space. Items put back to buy count as the newest.
-  Widget _newestRow(AppLocalizations l10n) {
+  /// The newest Items to buy, oldest first so the newest is on the right.
+  /// Items put back to buy count as the newest.
+  List<ShownItem> get _newestToBuy {
     final toBuy = [
       for (final item in _onList)
         if (!item.checked && !_putBack.contains(item.id)) item,
       for (final id in _putBack) ?_onList.where((item) => item.id == id && !item.checked).firstOrNull,
     ];
-    final newest = toBuy.sublist(math.max(0, toBuy.length - AddItemsScreen.newestCount));
-    final scheme = Theme.of(context).colorScheme;
-    return Semantics(
-      identifier: AddItemsScreen.newestRowId,
-      container: true,
-      explicitChildNodes: true,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 20, 16, 20),
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            const gap = 11.0;
-            const count = AddItemsScreen.newestCount;
-            final size = math.min(CesItemTile.defaultSize, (constraints.maxWidth - gap * (count - 1)) / count);
-            return SizedBox(
-              height: size,
-              child: newest.isEmpty
-                  ? Center(
-                      child: Text(
-                        l10n.listNothingToBuyYet,
-                        style: CestaTextType.summary.copyWith(color: scheme.onSurfaceVariant),
-                      ),
-                    )
-                  : Row(
-                      mainAxisAlignment: MainAxisAlignment.end,
-                      children: [
-                        for (final (i, item) in newest.indexed) ...[
-                          if (i > 0) const SizedBox(width: gap),
-                          CesSwingIn(
-                            key: ValueKey(item.id),
-                            swing: _arrived.contains(item.id),
-                            pivot: CesItemTile.holeOn(size),
-                            child: CesItemTile(
-                              size: size,
-                              name: item.name,
-                              quantity: tagQuantity(l10n, item.quantity, item.unit),
-                              semanticHint: l10n.itemOpen,
-                              onTap: () => _openItem(item),
-                            ),
-                          ),
-                        ],
-                      ],
-                    ),
-            );
-          },
-        ),
-      ),
-    );
+    return toBuy.sublist(math.max(0, toBuy.length - AddItemsScreen.newestCount));
   }
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final l10n = AppLocalizations.of(context);
-    return Padding(
-      // The keyboard sits under the sheet.
-      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
-      // The row on the List's ground, the sheet's corners over it.
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: scheme.surface,
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(CestaRadii.sheet)),
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            _newestRow(l10n),
-            Flexible(child: _sheet(l10n)),
-          ],
+    return FractionallySizedBox(
+      // Keeps a fixed height so the search field doesn't jump as Matches or
+      // Bought before change, while leaving the dimmed List visible above.
+      heightFactor: 0.9,
+      child: Padding(
+        // The keyboard sits under the sheet.
+        padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+        // The row on the List's ground, the sheet's corners over it.
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: scheme.surface,
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(CestaRadii.sheet)),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _NewestItemsRow(items: _newestToBuy, arrived: _arrived, onTap: _openItem),
+              Expanded(child: _sheet(l10n)),
+            ],
+          ),
         ),
       ),
     );
@@ -297,13 +254,12 @@ class _AddItemsScreenState extends State<AddItemsScreen> {
     child: SafeArea(
       top: false,
       child: Column(
-        mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           const Padding(padding: EdgeInsets.only(top: 10), child: CesSheetGrabber()),
           _searchBar(l10n),
-          Flexible(
-            child: SingleChildScrollView(padding: const EdgeInsets.only(bottom: 16), child: _results(l10n)),
+          Expanded(
+            child: SingleChildScrollView(padding: const EdgeInsets.only(bottom: 16), child: _matchesAndAdd(l10n)),
           ),
         ],
       ),
@@ -329,7 +285,7 @@ class _AddItemsScreenState extends State<AddItemsScreen> {
         ),
         const SizedBox(width: 12),
         SizedBox(
-          height: 52,
+          height: CesSearchField.fieldHeight,
           child: CesBarAction(label: l10n.addItemsDone, onPressed: () => context.pop()),
         ),
       ],
@@ -339,7 +295,7 @@ class _AddItemsScreenState extends State<AddItemsScreen> {
   /// Matches (Figma 4:280): the List's Items, as on the List, then Items
   /// from the Item history; Bought before (Figma 4:311) while nothing is
   /// typed. Then "Add “…” as a new item" once something is.
-  Widget _results(AppLocalizations l10n) {
+  Widget _matchesAndAdd(AppLocalizations l10n) {
     final query = _search.text.trim();
     final matches = listMatches(_onList, query);
     final fromHistory = historyToOffer(_history, _onList, query);
@@ -349,13 +305,7 @@ class _AddItemsScreenState extends State<AddItemsScreen> {
         if (matches.isNotEmpty || fromHistory.isNotEmpty)
           _section(query.isEmpty ? l10n.addItemsBoughtBefore : l10n.addItemsMatches, [
             for (final item in matches)
-              CesItemTile(
-                key: ValueKey(item.id),
-                name: item.name,
-                quantity: tagQuantity(l10n, item.quantity, item.unit),
-                semanticHint: item.checked ? l10n.itemAddAgain : l10n.itemOpen,
-                onTap: () => _offerAgain(item),
-              ),
+              _shownItemTile(l10n, item, key: ValueKey(item.id), onTap: () => _offerAgain(item)),
             for (final item in fromHistory)
               CesItemTile(
                 key: ValueKey('history ${item.itemId}'),
@@ -375,3 +325,74 @@ class _AddItemsScreenState extends State<AddItemsScreen> {
     );
   }
 }
+
+/// The List cut down to one row: its newest Items to buy, oldest first,
+/// so the newest is on the right; or, with none, "Nothing to buy yet" in
+/// the same space.
+class _NewestItemsRow extends StatelessWidget {
+  const _NewestItemsRow({required this.items, required this.arrived, required this.onTap});
+
+  final List<ShownItem> items;
+  final Set<String> arrived;
+  final ValueChanged<ShownItem> onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final scheme = Theme.of(context).colorScheme;
+    return Semantics(
+      identifier: AddItemsScreen.newestRowId,
+      container: true,
+      explicitChildNodes: true,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 20, 16, 20),
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            const gap = 11.0;
+            const count = AddItemsScreen.newestCount;
+            final size = math.min(CesItemTile.defaultSize, (constraints.maxWidth - gap * (count - 1)) / count);
+            return SizedBox(
+              height: size,
+              child: items.isEmpty
+                  ? Center(
+                      child: Text(
+                        l10n.listNothingToBuyYet,
+                        style: CestaTextType.summary.copyWith(color: scheme.onSurfaceVariant),
+                      ),
+                    )
+                  : Row(
+                      mainAxisAlignment: MainAxisAlignment.end,
+                      children: [
+                        for (final (i, item) in items.indexed) ...[
+                          if (i > 0) const SizedBox(width: gap),
+                          CesSwingIn(
+                            key: ValueKey(item.id),
+                            swing: arrived.contains(item.id),
+                            pivot: CesItemTile.holeOn(size),
+                            child: _shownItemTile(l10n, item, size: size, onTap: () => onTap(item)),
+                          ),
+                        ],
+                      ],
+                    ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+}
+
+CesItemTile _shownItemTile(
+  AppLocalizations l10n,
+  ShownItem item, {
+  Key? key,
+  double size = CesItemTile.defaultSize,
+  required VoidCallback onTap,
+}) => CesItemTile(
+  key: key,
+  size: size,
+  name: item.name,
+  quantity: tagQuantity(l10n, item.quantity, item.unit),
+  semanticHint: item.checked ? l10n.itemAddAgain : l10n.itemOpen,
+  onTap: onTap,
+);
