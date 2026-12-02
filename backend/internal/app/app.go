@@ -8,12 +8,15 @@ import (
 	"context"
 	"log/slog"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/metric"
+	semconv "go.opentelemetry.io/otel/semconv/v1.43.0"
+	"go.opentelemetry.io/otel/trace"
 
 	"github.com/tsantanadev/cesta/backend/internal/httpapi"
 	"github.com/tsantanadev/cesta/backend/internal/identity"
@@ -128,5 +131,31 @@ func New(d Deps) (http.Handler, error) {
 		PerIP:            ratelimit.New(limits.PerIP, c),
 		TrustedProxyHops: d.TrustedProxyHops,
 	}
-	return hosting.OnlyVia(d.PublicHost, otelhttp.NewHandler(api.Handler(), "http.server")), nil
+	return hosting.OnlyVia(d.PublicHost, instrumentHTTP(api.Handler())), nil
+}
+
+// instrumentHTTP wraps next with OpenTelemetry tracing and metrics. otelhttp's
+// default formatter names spans "{method} {route}" from r.Pattern after ServeMux
+// matches; tagMatchedRoute also records http.route on the span itself.
+func instrumentHTTP(next http.Handler) http.Handler {
+	return otelhttp.NewHandler(tagMatchedRoute(next), "")
+}
+
+func tagMatchedRoute(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		span := trace.SpanFromContext(r.Context())
+		defer func() {
+			if route := routeFromPattern(r.Pattern); route != "" {
+				span.SetAttributes(semconv.HTTPRoute(route))
+			}
+		}()
+		next.ServeHTTP(w, r)
+	})
+}
+
+func routeFromPattern(pattern string) string {
+	if idx := strings.IndexByte(pattern, '/'); idx >= 0 {
+		return pattern[idx:]
+	}
+	return ""
 }
