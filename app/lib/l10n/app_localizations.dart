@@ -1340,6 +1340,36 @@ abstract class AppLocalizations {
   /// **'Delete account'**
   String get accountDelete;
 
+  /// Section heading on Account (08) and title of the Language picker sheet (08b).
+  ///
+  /// In en, this message translates to:
+  /// **'Language'**
+  String get accountLanguage;
+
+  /// Section heading over the Theme preview swatches on Account (08).
+  ///
+  /// In en, this message translates to:
+  /// **'Theme'**
+  String get accountTheme;
+
+  /// Option for Language and Theme that follows the device's system setting.
+  ///
+  /// In en, this message translates to:
+  /// **'Phone setting'**
+  String get accountPhoneSetting;
+
+  /// Light mode Theme swatch label on Account (08).
+  ///
+  /// In en, this message translates to:
+  /// **'Light'**
+  String get accountThemeLight;
+
+  /// Dark mode Theme swatch label on Account (08).
+  ///
+  /// In en, this message translates to:
+  /// **'Dark'**
+  String get accountThemeDark;
+
   /// Subtitle under the Privacy policy title (21) showing when it was last updated.
   ///
   /// In en, this message translates to:

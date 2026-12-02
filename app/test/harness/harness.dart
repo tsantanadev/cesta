@@ -1,6 +1,7 @@
 import 'dart:async' show unawaited;
 import 'dart:ui' show Tristate;
 
+import 'package:cesta/src/account/preferences_controller.dart';
 import 'package:cesta/src/app.dart';
 import 'package:cesta/src/db/app_database.dart';
 import 'package:cesta/src/items/items_store.dart';
@@ -58,6 +59,7 @@ class Harness {
         DatabaseConnection(NativeDatabase.memory(), closeStreamsSynchronously: true),
       ) {
     api = FakeApiClient(auth: auth);
+    addTearDown(() => _preferences?.dispose());
     addTearDown(api.close);
     addTearDown(db.close);
     // The system share sheet: what the app hands it is kept in [shared].
@@ -79,6 +81,7 @@ class Harness {
 
   late final FakeApiClient api;
   final AppDatabase db;
+  PreferencesController? _preferences;
 
   Future<void> pumpApp({
     Locale locale = english,
@@ -86,27 +89,35 @@ class Harness {
     double textScale = 1.0,
     String? initialLocation,
     Size screen = iPhone,
+    bool settle = true,
   }) async {
     // Unmount any previous instance so restarts start from a clean widget tree.
     await tester.pumpWidget(const SizedBox.shrink());
+    _preferences?.dispose();
+    _preferences = (await tester.runAsync(() => PreferencesController.load(db)))!;
     tester.view
       ..devicePixelRatio = 1
       ..physicalSize = screen;
     addTearDown(tester.view.reset);
     tester.platformDispatcher.textScaleFactorTestValue = textScale;
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    tester.platformDispatcher.localesTestValue = [locale];
+    addTearDown(tester.platformDispatcher.clearLocalesTestValue);
+    tester.platformDispatcher.platformBrightnessTestValue = themeMode == ThemeMode.dark
+        ? Brightness.dark
+        : Brightness.light;
+    addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
     await tester.pumpWidget(
       CestaApp(
         api: api,
         auth: auth,
         database: db,
         network: api.network,
-        locale: locale,
-        themeMode: themeMode,
+        preferences: _preferences,
         initialLocation: initialLocation,
       ),
     );
-    await tester.pumpAndSettle();
+    if (settle) await tester.pumpAndSettle();
   }
 
   /// A User who has used Cesta before, with a confirmed display name.

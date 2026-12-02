@@ -296,8 +296,7 @@ void main() {
       await tester.tap(find.widgetWithText(CesButton, 'Save'));
       await tester.pumpAndSettle();
 
-      expect(find.text('Your Lists'), findsOneWidget);
-      await h.openUserMenu();
+      expect(find.text('Account'), findsOneWidget);
       expect(find.text('Aninha'), findsOneWidget);
     });
   });

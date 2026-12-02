@@ -1,6 +1,7 @@
 import 'package:go_router/go_router.dart';
 
 import 'account/account_screen.dart';
+import 'account/preferences_controller.dart';
 import 'account/privacy_policy_screen.dart';
 import 'api/generated/cesta_api.dart';
 import 'auth/auth_gateway.dart';
@@ -83,10 +84,11 @@ GoRouter buildRouter({
   required Sharing sharing,
   required Members members,
   required PendingLink pending,
+  required PreferencesController preferences,
   String? initialLocation,
 }) => GoRouter(
   initialLocation: initialLocation ?? Routes.home,
-  refreshListenable: session,
+  refreshListenable: session.routing,
   redirect: (context, state) => sessionRedirect(session, state.uri, pending),
   routes: [
     GoRoute(
@@ -163,7 +165,7 @@ GoRouter buildRouter({
     ),
     GoRoute(
       path: Routes.account,
-      builder: (_, _) => AccountScreen(session: session, lists: lists),
+      builder: (_, _) => AccountScreen(session: session, lists: lists, preferences: preferences),
     ),
     GoRoute(path: Routes.privacyPolicy, builder: (_, _) => const PrivacyPolicyScreen()),
     GoRoute(

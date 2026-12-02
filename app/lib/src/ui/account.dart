@@ -1,6 +1,9 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 
 import 'action_row.dart';
+import 'icons.dart';
 import 'items.dart';
 import 'share.dart';
 import 'tokens.dart';
@@ -230,6 +233,212 @@ class CesActionCard extends StatelessWidget {
     destructive: destructive,
     onTap: onPressed,
   );
+}
+
+/// A titled preference section on Account (Figma "08 Account" 24:794): 16 dp
+/// Bold heading with a 12 dp gap above [child].
+class CesPreferenceSection extends StatelessWidget {
+  const CesPreferenceSection({super.key, required this.title, required this.child});
+
+  final String title;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Semantics(
+          header: true,
+          child: Text(
+            title,
+            style: TextStyle(
+              fontFamily: CestaFonts.family,
+              fontWeight: FontWeight.w700,
+              fontSize: 16,
+              color: scheme.onSurface,
+            ),
+          ),
+        ),
+        const SizedBox(height: 12),
+        child,
+      ],
+    );
+  }
+}
+
+/// A Branco dropdown card on Account (Figma "08 Account" 24:794, Language
+/// row): 20 dp radius, 56 dp minimum height, 16 dp SemiBold active [value],
+/// and a trailing 20 dp `caretDown` icon. When [semanticsLabel] is given,
+/// screen readers announce both the section label and [value] as a button.
+class CesDropdownCard extends StatelessWidget {
+  const CesDropdownCard({super.key, required this.value, required this.onPressed, this.semanticsLabel});
+
+  final String value;
+  final VoidCallback onPressed;
+  final String? semanticsLabel;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return ActionRowSurface(
+      backgroundColor: scheme.surfaceContainerLowest,
+      borderRadius: CestaRadii.listCard,
+      label: value,
+      semanticsLabel: semanticsLabel == null ? null : '$semanticsLabel, $value',
+      trailing: Icon(CesIcons.caretDown, size: 20, color: scheme.onSurfaceVariant),
+      onTap: onPressed,
+    );
+  }
+}
+
+/// Three Theme preview swatches on Account (Figma "08 Account" 24:794 &
+/// 24:876): `Phone setting` (split light/dark), `Light`, and `Dark`.
+class CesThemePicker extends StatelessWidget {
+  const CesThemePicker({
+    super.key,
+    required this.selected,
+    required this.onChanged,
+    required this.systemLabel,
+    required this.lightLabel,
+    required this.darkLabel,
+  });
+
+  final ThemeMode selected;
+  final ValueChanged<ThemeMode> onChanged;
+  final String systemLabel;
+  final String lightLabel;
+  final String darkLabel;
+
+  @override
+  Widget build(BuildContext context) {
+    final largeText = MediaQuery.textScalerOf(context).scale(14) > 22;
+    final system = _ThemeSwatchOption(
+      mode: ThemeMode.system,
+      label: systemLabel,
+      selected: selected == ThemeMode.system,
+      onTap: () => onChanged(ThemeMode.system),
+    );
+    final light = _ThemeSwatchOption(
+      mode: ThemeMode.light,
+      label: lightLabel,
+      selected: selected == ThemeMode.light,
+      onTap: () => onChanged(ThemeMode.light),
+    );
+    final dark = _ThemeSwatchOption(
+      mode: ThemeMode.dark,
+      label: darkLabel,
+      selected: selected == ThemeMode.dark,
+      onTap: () => onChanged(ThemeMode.dark),
+    );
+    if (largeText) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [system, const SizedBox(height: 12), light, const SizedBox(height: 12), dark],
+      );
+    }
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(child: system),
+        const SizedBox(width: 10),
+        Expanded(child: light),
+        const SizedBox(width: 10),
+        Expanded(child: dark),
+      ],
+    );
+  }
+}
+
+class _ThemeSwatchOption extends StatelessWidget {
+  const _ThemeSwatchOption({required this.mode, required this.label, required this.selected, required this.onTap});
+
+  final ThemeMode mode;
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  static const _tagAngle = 6 * math.pi / 180;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final radius = BorderRadius.circular(CestaRadii.card);
+    final background = switch (mode) {
+      ThemeMode.system => const Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(child: ColoredBox(color: CestaColors.alface)),
+          Expanded(child: ColoredBox(color: CestaColors.alfaceDark)),
+        ],
+      ),
+      ThemeMode.light => const ColoredBox(color: CestaColors.alface),
+      ThemeMode.dark => const ColoredBox(color: CestaColors.alfaceDark),
+    };
+    final tagColor = mode == ThemeMode.dark ? CestaColors.bananaDark : CestaColors.banana;
+    return Semantics(
+      button: true,
+      selected: selected,
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          borderRadius: radius,
+          onTap: onTap,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              ExcludeSemantics(
+                child: SizedBox(
+                  height: 84,
+                  child: DecoratedBox(
+                    position: DecorationPosition.foreground,
+                    decoration: BoxDecoration(
+                      borderRadius: radius,
+                      border: Border.all(
+                        color: selected ? scheme.primary : scheme.outlineVariant,
+                        width: selected ? 2.5 : 1.5,
+                      ),
+                    ),
+                    child: ClipRRect(
+                      borderRadius: radius,
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          background,
+                          Center(
+                            child: Transform.rotate(
+                              angle: _tagAngle,
+                              child: Container(
+                                width: 28,
+                                height: 32,
+                                decoration: BoxDecoration(color: tagColor, borderRadius: BorderRadius.circular(3)),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                label,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontFamily: CestaFonts.family,
+                  fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
+                  fontSize: 13,
+                  color: selected ? scheme.primary : scheme.onSurface,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 /// One titled section inside a [CesDocumentCard] (Figma "21 Privacy policy"

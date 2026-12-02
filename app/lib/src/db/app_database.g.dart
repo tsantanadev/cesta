@@ -3461,6 +3461,219 @@ class MadeShareLinksCompanion extends UpdateCompanion<MadeShareLink> {
   }
 }
 
+class $DevicePreferencesTable extends DevicePreferences with TableInfo<$DevicePreferencesTable, DevicePreference> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $DevicePreferencesTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<int> id = GeneratedColumn<int>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _languageTagMeta = const VerificationMeta('languageTag');
+  @override
+  late final GeneratedColumn<String> languageTag = GeneratedColumn<String>(
+    'language_tag',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  @override
+  late final GeneratedColumnWithTypeConverter<ThemeMode, String> themeMode = GeneratedColumn<String>(
+    'theme_mode',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('system'),
+  ).withConverter<ThemeMode>($DevicePreferencesTable.$converterthemeMode);
+  @override
+  List<GeneratedColumn> get $columns => [id, languageTag, themeMode];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'device_preferences';
+  @override
+  VerificationContext validateIntegrity(Insertable<DevicePreference> instance, {bool isInserting = false}) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    }
+    if (data.containsKey('language_tag')) {
+      context.handle(_languageTagMeta, languageTag.isAcceptableOrUnknown(data['language_tag']!, _languageTagMeta));
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  DevicePreference map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return DevicePreference(
+      id: attachedDatabase.typeMapping.read(DriftSqlType.int, data['${effectivePrefix}id'])!,
+      languageTag: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}language_tag']),
+      themeMode: $DevicePreferencesTable.$converterthemeMode.fromSql(
+        attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}theme_mode'])!,
+      ),
+    );
+  }
+
+  @override
+  $DevicePreferencesTable createAlias(String alias) {
+    return $DevicePreferencesTable(attachedDatabase, alias);
+  }
+
+  static TypeConverter<ThemeMode, String> $converterthemeMode = const _ThemeModeConverter();
+}
+
+class DevicePreference extends DataClass implements Insertable<DevicePreference> {
+  final int id;
+  final String? languageTag;
+  final ThemeMode themeMode;
+  const DevicePreference({required this.id, this.languageTag, required this.themeMode});
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<int>(id);
+    if (!nullToAbsent || languageTag != null) {
+      map['language_tag'] = Variable<String>(languageTag);
+    }
+    {
+      map['theme_mode'] = Variable<String>($DevicePreferencesTable.$converterthemeMode.toSql(themeMode));
+    }
+    return map;
+  }
+
+  DevicePreferencesCompanion toCompanion(bool nullToAbsent) {
+    return DevicePreferencesCompanion(
+      id: Value(id),
+      languageTag: languageTag == null && nullToAbsent ? const Value.absent() : Value(languageTag),
+      themeMode: Value(themeMode),
+    );
+  }
+
+  factory DevicePreference.fromJson(Map<String, dynamic> json, {ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return DevicePreference(
+      id: serializer.fromJson<int>(json['id']),
+      languageTag: serializer.fromJson<String?>(json['languageTag']),
+      themeMode: serializer.fromJson<ThemeMode>(json['themeMode']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<int>(id),
+      'languageTag': serializer.toJson<String?>(languageTag),
+      'themeMode': serializer.toJson<ThemeMode>(themeMode),
+    };
+  }
+
+  DevicePreference copyWith({int? id, Value<String?> languageTag = const Value.absent(), ThemeMode? themeMode}) =>
+      DevicePreference(
+        id: id ?? this.id,
+        languageTag: languageTag.present ? languageTag.value : this.languageTag,
+        themeMode: themeMode ?? this.themeMode,
+      );
+  DevicePreference copyWithCompanion(DevicePreferencesCompanion data) {
+    return DevicePreference(
+      id: data.id.present ? data.id.value : this.id,
+      languageTag: data.languageTag.present ? data.languageTag.value : this.languageTag,
+      themeMode: data.themeMode.present ? data.themeMode.value : this.themeMode,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('DevicePreference(')
+          ..write('id: $id, ')
+          ..write('languageTag: $languageTag, ')
+          ..write('themeMode: $themeMode')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(id, languageTag, themeMode);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is DevicePreference &&
+          other.id == this.id &&
+          other.languageTag == this.languageTag &&
+          other.themeMode == this.themeMode);
+}
+
+class DevicePreferencesCompanion extends UpdateCompanion<DevicePreference> {
+  final Value<int> id;
+  final Value<String?> languageTag;
+  final Value<ThemeMode> themeMode;
+  const DevicePreferencesCompanion({
+    this.id = const Value.absent(),
+    this.languageTag = const Value.absent(),
+    this.themeMode = const Value.absent(),
+  });
+  DevicePreferencesCompanion.insert({
+    this.id = const Value.absent(),
+    this.languageTag = const Value.absent(),
+    this.themeMode = const Value.absent(),
+  });
+  static Insertable<DevicePreference> custom({
+    Expression<int>? id,
+    Expression<String>? languageTag,
+    Expression<String>? themeMode,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (languageTag != null) 'language_tag': languageTag,
+      if (themeMode != null) 'theme_mode': themeMode,
+    });
+  }
+
+  DevicePreferencesCompanion copyWith({Value<int>? id, Value<String?>? languageTag, Value<ThemeMode>? themeMode}) {
+    return DevicePreferencesCompanion(
+      id: id ?? this.id,
+      languageTag: languageTag ?? this.languageTag,
+      themeMode: themeMode ?? this.themeMode,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<int>(id.value);
+    }
+    if (languageTag.present) {
+      map['language_tag'] = Variable<String>(languageTag.value);
+    }
+    if (themeMode.present) {
+      map['theme_mode'] = Variable<String>($DevicePreferencesTable.$converterthemeMode.toSql(themeMode.value));
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('DevicePreferencesCompanion(')
+          ..write('id: $id, ')
+          ..write('languageTag: $languageTag, ')
+          ..write('themeMode: $themeMode')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
@@ -3474,6 +3687,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $SyncCursorTable syncCursor = $SyncCursorTable(this);
   late final $PendingDeepLinkTable pendingDeepLink = $PendingDeepLinkTable(this);
   late final $MadeShareLinksTable madeShareLinks = $MadeShareLinksTable(this);
+  late final $DevicePreferencesTable devicePreferences = $DevicePreferencesTable(this);
   @override
   Iterable<TableInfo<Table, Object?>> get allTables => allSchemaEntities.whereType<TableInfo<Table, Object?>>();
   @override
@@ -3488,6 +3702,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     syncCursor,
     pendingDeepLink,
     madeShareLinks,
+    devicePreferences,
   ];
 }
 
@@ -5211,6 +5426,128 @@ typedef $$MadeShareLinksTableProcessedTableManager =
       MadeShareLink,
       PrefetchHooks Function()
     >;
+typedef $$DevicePreferencesTableCreateCompanionBuilder = DevicePreferencesCompanion Function({
+  Value<int> id,
+  Value<String?> languageTag,
+  Value<ThemeMode> themeMode,
+});
+typedef $$DevicePreferencesTableUpdateCompanionBuilder = DevicePreferencesCompanion Function({
+  Value<int> id,
+  Value<String?> languageTag,
+  Value<ThemeMode> themeMode,
+});
+
+class $$DevicePreferencesTableFilterComposer extends Composer<_$AppDatabase, $DevicePreferencesTable> {
+  $$DevicePreferencesTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<int> get id => $composableBuilder(column: $table.id, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get languageTag =>
+      $composableBuilder(column: $table.languageTag, builder: (column) => ColumnFilters(column));
+
+  ColumnWithTypeConverterFilters<ThemeMode, ThemeMode, String> get themeMode =>
+      $composableBuilder(column: $table.themeMode, builder: (column) => ColumnWithTypeConverterFilters(column));
+}
+
+class $$DevicePreferencesTableOrderingComposer extends Composer<_$AppDatabase, $DevicePreferencesTable> {
+  $$DevicePreferencesTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<int> get id => $composableBuilder(column: $table.id, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get languageTag =>
+      $composableBuilder(column: $table.languageTag, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get themeMode =>
+      $composableBuilder(column: $table.themeMode, builder: (column) => ColumnOrderings(column));
+}
+
+class $$DevicePreferencesTableAnnotationComposer extends Composer<_$AppDatabase, $DevicePreferencesTable> {
+  $$DevicePreferencesTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<int> get id => $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get languageTag =>
+      $composableBuilder(column: $table.languageTag, builder: (column) => column);
+
+  GeneratedColumnWithTypeConverter<ThemeMode, String> get themeMode =>
+      $composableBuilder(column: $table.themeMode, builder: (column) => column);
+}
+
+class $$DevicePreferencesTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $DevicePreferencesTable,
+          DevicePreference,
+          $$DevicePreferencesTableFilterComposer,
+          $$DevicePreferencesTableOrderingComposer,
+          $$DevicePreferencesTableAnnotationComposer,
+          $$DevicePreferencesTableCreateCompanionBuilder,
+          $$DevicePreferencesTableUpdateCompanionBuilder,
+          (DevicePreference, BaseReferences<_$AppDatabase, $DevicePreferencesTable, DevicePreference>),
+          DevicePreference,
+          PrefetchHooks Function()
+        > {
+  $$DevicePreferencesTableTableManager(_$AppDatabase db, $DevicePreferencesTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () => $$DevicePreferencesTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () => $$DevicePreferencesTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () => $$DevicePreferencesTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback: ({
+            Value<int> id = const Value.absent(),
+            Value<String?> languageTag = const Value.absent(),
+            Value<ThemeMode> themeMode = const Value.absent(),
+          }) => DevicePreferencesCompanion(id: id, languageTag: languageTag, themeMode: themeMode),
+          createCompanionCallback: ({
+            Value<int> id = const Value.absent(),
+            Value<String?> languageTag = const Value.absent(),
+            Value<ThemeMode> themeMode = const Value.absent(),
+          }) => DevicePreferencesCompanion.insert(id: id, languageTag: languageTag, themeMode: themeMode),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$DevicePreferencesTable, DevicePreference>(table),
+                  BaseReferences<_$AppDatabase, $DevicePreferencesTable, DevicePreference>(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$DevicePreferencesTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $DevicePreferencesTable,
+      DevicePreference,
+      $$DevicePreferencesTableFilterComposer,
+      $$DevicePreferencesTableOrderingComposer,
+      $$DevicePreferencesTableAnnotationComposer,
+      $$DevicePreferencesTableCreateCompanionBuilder,
+      $$DevicePreferencesTableUpdateCompanionBuilder,
+      (DevicePreference, BaseReferences<_$AppDatabase, $DevicePreferencesTable, DevicePreference>),
+      DevicePreference,
+      PrefetchHooks Function()
+    >;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;
@@ -5227,4 +5564,6 @@ class $AppDatabaseManager {
   $$PendingDeepLinkTableTableManager get pendingDeepLink =>
       $$PendingDeepLinkTableTableManager(_db, _db.pendingDeepLink);
   $$MadeShareLinksTableTableManager get madeShareLinks => $$MadeShareLinksTableTableManager(_db, _db.madeShareLinks);
+  $$DevicePreferencesTableTableManager get devicePreferences =>
+      $$DevicePreferencesTableTableManager(_db, _db.devicePreferences);
 }

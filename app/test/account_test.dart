@@ -1,15 +1,28 @@
 import 'dart:async';
+import 'dart:ui' show Tristate;
 
+import 'package:cesta/src/account/preferences_controller.dart';
+import 'package:cesta/src/app.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'harness/harness.dart';
 
+Brightness _activeBrightness(WidgetTester tester) => Theme.of(tester.element(find.byType(Scaffold))).brightness;
+
+List<String> _selectedLabels() => [
+  for (final n in find.semantics.byPredicate((n) => n.flagsCollection.isSelected == Tristate.isTrue).evaluate())
+    n.label,
+];
+
+List<String> _unselectedLabels() => [
+  for (final n in find.semantics.byPredicate((n) => n.flagsCollection.isSelected == Tristate.isFalse).evaluate())
+    n.label,
+];
+
 void main() {
   group('Account screen', () {
-    testWidgets('opens from the Your Lists avatar and shows User details, utility links, and account actions', (
-      tester,
-    ) async {
+    testWidgets('opens from the Your Lists avatar and renders sections in order without Server status', (tester) async {
       final h = Harness(tester);
       final ana = h.signedIn();
       h.api.addList(ana, name: 'Groceries');
@@ -21,14 +34,56 @@ void main() {
       expect(find.text('Display name'), findsOneWidget);
       expect(find.text('Ana Souza'), findsOneWidget);
       expect(find.text('Edit'), findsOneWidget);
+      expect(find.text('Language'), findsOneWidget);
+      expect(find.text('Theme'), findsOneWidget);
       expect(find.text('Recently deleted'), findsOneWidget);
       expect(find.text('Privacy policy'), findsOneWidget);
-      expect(find.text('Server status'), findsOneWidget);
+      expect(find.text('Server status'), findsNothing);
       expect(find.text('Sign out'), findsOneWidget);
       expect(find.text('Delete account'), findsOneWidget);
 
+      final orderedLabels = [
+        'Display name',
+        'Language',
+        'Theme',
+        'Recently deleted',
+        'Privacy policy',
+        'Sign out',
+        'Delete account',
+      ];
+      final ys = [for (final label in orderedLabels) tester.getTopLeft(find.text(label)).dy];
+      for (var i = 1; i < ys.length; i++) {
+        expect(
+          ys[i],
+          greaterThan(ys[i - 1]),
+          reason: '${orderedLabels[i]} should appear below ${orderedLabels[i - 1]}',
+        );
+      }
+
       // Back returns to Your Lists.
       await h.tap(find.byTooltip('Back'));
+      expect(find.text('Your Lists'), findsOneWidget);
+    });
+
+    testWidgets('editing display name from Account returns to Account with updated name, and falls back to Lists', (
+      tester,
+    ) async {
+      final h = Harness(tester)..signedIn();
+      await h.pumpApp();
+
+      await h.openAccount();
+      await h.tap(find.text('Edit'));
+      await tester.enterText(field('Display name'), 'Aninha');
+      await h.tap(find.widgetWithText(CesButton, 'Save'));
+
+      expect(find.text('Account'), findsOneWidget);
+      expect(find.text('Aninha'), findsOneWidget);
+
+      // Opened directly without a back stack, saving falls back to Your Lists.
+      await h.pumpApp(initialLocation: '/me/name');
+      await tester.enterText(field('Display name'), 'Ana Maria');
+      await h.tap(find.widgetWithText(CesButton, 'Save'));
+
       expect(find.text('Your Lists'), findsOneWidget);
     });
 
@@ -46,6 +101,262 @@ void main() {
       await h.tap(find.byTooltip('Back')); // back to Your Lists
 
       expect(find.text('Weekend feira'), findsOneWidget);
+    });
+  });
+
+  group('Language preference', () {
+    testWidgets('defaults to Phone setting, exposes disambiguated button semantics, and switches live offline', (
+      tester,
+    ) async {
+      final h = Harness(tester)..signedIn();
+      await h.pumpApp();
+      h.goOffline();
+
+      await h.openAccount();
+      expect(find.text('Language'), findsOneWidget);
+      expect(find.text('Phone setting'), findsNWidgets(2));
+
+      // Screen readers announce both section ("Language") and value ("Phone setting") as a button,
+      // disambiguating it from the "Phone setting" Theme swatch.
+      final languageButton = find.semantics.byLabel('Language, Phone setting');
+      expect(languageButton, findsOneWidget);
+      expect(languageButton.evaluate().single.flagsCollection.isButton, isTrue);
+
+      // Open Language sheet: Phone setting is localized and selected; languages are in native names.
+      await h.tap(find.text('Phone setting').first);
+      final sheet = find.byType(BottomSheet);
+      expect(sheet, findsOneWidget);
+      expect(find.descendant(of: sheet, matching: find.text('Language')), findsOneWidget);
+      expect(find.descendant(of: sheet, matching: find.text('Phone setting')), findsOneWidget);
+      expect(find.descendant(of: sheet, matching: find.text('English')), findsOneWidget);
+      expect(find.descendant(of: sheet, matching: find.text('Português')), findsOneWidget);
+      expect(_selectedLabels(), ['Phone setting']);
+      expect(_unselectedLabels(), ['English', 'Português']);
+
+      // Selecting Português closes the sheet and immediately switches UI copy offline.
+      await h.tap(find.descendant(of: sheet, matching: find.text('Português')));
+      expect(sheet, findsNothing);
+      expect(find.text('Conta'), findsOneWidget);
+      expect(find.text('Idioma'), findsOneWidget);
+      expect(find.text('Português'), findsOneWidget);
+      expect(find.text('Excluídas recentemente'), findsOneWidget);
+      final portugueseButton = find.semantics.byLabel('Idioma, Português');
+      expect(portugueseButton, findsOneWidget);
+      expect(portugueseButton.evaluate().single.flagsCollection.isButton, isTrue);
+
+      // Re-opening the sheet shows localized Padrão do celular, native names, and Português selected.
+      await h.tap(find.text('Português'));
+      expect(find.descendant(of: sheet, matching: find.text('Idioma')), findsOneWidget);
+      expect(find.descendant(of: sheet, matching: find.text('Padrão do celular')), findsOneWidget);
+      expect(find.descendant(of: sheet, matching: find.text('English')), findsOneWidget);
+      expect(find.descendant(of: sheet, matching: find.text('Português')), findsOneWidget);
+      expect(_selectedLabels(), ['Português']);
+      expect(_unselectedLabels(), ['Padrão do celular', 'English']);
+    });
+
+    testWidgets('selecting Phone setting returns to following the device locale, and open sheet updates live', (
+      tester,
+    ) async {
+      final h = Harness(tester)..signedIn();
+      await h.pumpApp(locale: brazilianPortuguese);
+
+      await h.openAccount(locale: brazilianPortuguese);
+      expect(find.text('Idioma'), findsOneWidget);
+      expect(find.text('Padrão do celular'), findsAtLeastNWidgets(1));
+
+      // Switch to English on a pt-BR phone.
+      await h.tap(find.text('Padrão do celular').first);
+      await h.tap(find.descendant(of: find.byType(BottomSheet), matching: find.text('English')));
+      expect(find.text('Account'), findsOneWidget);
+      expect(find.text('English'), findsOneWidget);
+
+      // Switch back to Phone setting: follows the pt-BR device locale again.
+      await h.tap(find.text('English'));
+      await h.tap(find.descendant(of: find.byType(BottomSheet), matching: find.text('Phone setting')));
+      expect(find.text('Conta'), findsOneWidget);
+      expect(find.text('Padrão do celular'), findsAtLeastNWidgets(1));
+
+      // If the device locale changes while the Language sheet is open, title, close tooltip, and Phone setting update.
+      await h.tap(find.text('Padrão do celular').first);
+      final sheet = find.byType(BottomSheet);
+      expect(find.descendant(of: sheet, matching: find.text('Idioma')), findsOneWidget);
+      expect(find.descendant(of: sheet, matching: find.byTooltip('Fechar')), findsOneWidget);
+      expect(find.descendant(of: sheet, matching: find.text('Padrão do celular')), findsOneWidget);
+
+      tester.platformDispatcher.localesTestValue = [english];
+      await tester.pumpAndSettle();
+      expect(find.descendant(of: sheet, matching: find.text('Language')), findsOneWidget);
+      expect(find.descendant(of: sheet, matching: find.byTooltip('Close')), findsOneWidget);
+      expect(find.descendant(of: sheet, matching: find.text('Phone setting')), findsOneWidget);
+    });
+  });
+
+  group('Theme preference', () {
+    testWidgets('defaults to Phone setting and switches brightness live offline with selected semantics', (
+      tester,
+    ) async {
+      final h = Harness(tester)..signedIn();
+      await h.pumpApp();
+      h.goOffline();
+
+      await h.openAccount();
+      expect(find.text('Theme'), findsOneWidget);
+      expect(find.text('Light'), findsOneWidget);
+      expect(find.text('Dark'), findsOneWidget);
+      expect(_activeBrightness(tester), Brightness.light);
+      expect(_selectedLabels(), ['Phone setting']);
+      expect(_unselectedLabels(), ['Light', 'Dark']);
+
+      await h.tap(find.text('Dark'));
+      expect(_activeBrightness(tester), Brightness.dark);
+      expect(_selectedLabels(), ['Dark']);
+      expect(_unselectedLabels(), ['Phone setting', 'Light']);
+
+      await h.tap(find.text('Light'));
+      expect(_activeBrightness(tester), Brightness.light);
+      expect(_selectedLabels(), ['Light']);
+      expect(_unselectedLabels(), ['Phone setting', 'Dark']);
+    });
+
+    testWidgets('selecting Phone setting returns to following the device brightness', (tester) async {
+      final h = Harness(tester)..signedIn();
+      await h.pumpApp(themeMode: ThemeMode.dark);
+
+      await h.openAccount();
+      expect(_activeBrightness(tester), Brightness.dark);
+      expect(_selectedLabels(), ['Phone setting']);
+
+      await h.tap(find.text('Light'));
+      expect(_activeBrightness(tester), Brightness.light);
+      expect(_selectedLabels(), ['Light']);
+
+      // Language row is first "Phone setting", Theme swatch is last.
+      await h.tap(find.text('Phone setting').last);
+      expect(_activeBrightness(tester), Brightness.dark);
+      expect(_selectedLabels(), ['Phone setting']);
+    });
+  });
+
+  group('Preferences persistence and lifecycle', () {
+    Locale activeLocale(WidgetTester tester) => Localizations.localeOf(tester.element(find.byType(Scaffold)));
+
+    Future<void> choosePortugueseAndDark(Harness h) async {
+      await h.openAccount();
+      await h.tap(find.text('Phone setting').first);
+      await h.tap(find.descendant(of: find.byType(BottomSheet), matching: find.text('Português')));
+      await h.tap(find.text('Escuro'));
+    }
+
+    testWidgets('persists across app restart and renders the very first frame in saved Language and Theme', (
+      tester,
+    ) async {
+      final h = Harness(tester)..signedIn();
+      await h.pumpApp();
+      await choosePortugueseAndDark(h);
+
+      // Simulate restarting the app on an English, Light-mode phone: inspect the very first frame!
+      await h.pumpApp(settle: false);
+      expect(activeLocale(tester).languageCode, 'pt');
+      expect(_activeBrightness(tester), Brightness.dark);
+
+      await tester.pumpAndSettle();
+      expect(find.text('Suas listas'), findsOneWidget);
+      expect(_activeBrightness(tester), Brightness.dark);
+
+      await h.openAccount(locale: brazilianPortuguese);
+      expect(find.text('Português'), findsOneWidget);
+      expect(_selectedLabels(), ['Escuro']);
+    });
+
+    testWidgets('preserves saved Language and Theme across sign-out', (tester) async {
+      final h = Harness(tester)..signedIn();
+      await h.pumpApp();
+      await choosePortugueseAndDark(h);
+
+      await h.tap(find.text('Sair'));
+      expect(find.text('Continuar com Google'), findsOneWidget);
+      expect(_activeBrightness(tester), Brightness.dark);
+
+      await h.pumpApp();
+      expect(find.text('Continuar com Google'), findsOneWidget);
+      expect(_activeBrightness(tester), Brightness.dark);
+    });
+
+    testWidgets('preserves saved Language and Theme across User deletion while wiping User data', (tester) async {
+      final h = Harness(tester);
+      final ana = h.signedIn();
+      final feira = h.api.addList(ana, name: 'Feira');
+      h.api.addItem(feira, name: 'Café', addedBy: ana);
+      await h.pumpApp();
+      await choosePortugueseAndDark(h);
+
+      await h.tap(find.text('Excluir conta'));
+      await h.tap(find.text('Excluir conta').last);
+
+      expect(find.text('Continuar com Google'), findsOneWidget);
+      expect(_activeBrightness(tester), Brightness.dark);
+      await tester.runAsync(() async {
+        expect(await h.db.readSignedInUser(), isNull);
+        expect(await h.db.readKnownLists(), isEmpty);
+        expect(await h.db.select(h.db.syncedItems).get(), isEmpty);
+      });
+
+      await h.pumpApp();
+      expect(find.text('Continuar com Google'), findsOneWidget);
+      expect(_activeBrightness(tester), Brightness.dark);
+    });
+
+    testWidgets('unknown stored locale tag or theme mode gracefully falls back to Phone setting', (tester) async {
+      final h = Harness(tester)..signedIn();
+      await h.pumpApp();
+      await choosePortugueseAndDark(h);
+
+      // Simulate an older app version having saved values that are no longer supported.
+      await tester.runAsync(
+        () => h.db.customStatement("UPDATE device_preferences SET language_tag = 'fr', theme_mode = 'sepia'"),
+      );
+
+      await h.pumpApp();
+      expect(find.text('Your Lists'), findsOneWidget);
+      expect(_activeBrightness(tester), Brightness.light);
+
+      await h.openAccount();
+      expect(find.text('Phone setting'), findsNWidgets(2));
+    });
+
+    testWidgets('explicit locale and themeMode constructor overrides on CestaApp still take precedence', (
+      tester,
+    ) async {
+      final h = Harness(tester)..signedIn();
+      await h.pumpApp();
+      await choosePortugueseAndDark(h);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      final prefs = (await tester.runAsync(() => PreferencesController.load(h.db)))!;
+      addTearDown(prefs.dispose);
+      await tester.pumpWidget(
+        CestaApp(
+          api: h.api,
+          auth: h.auth,
+          database: h.db,
+          network: h.api.network,
+          preferences: prefs,
+          locale: english,
+          themeMode: ThemeMode.light,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Your Lists'), findsOneWidget);
+      expect(_activeBrightness(tester), Brightness.light);
+
+      // Constructing CestaApp synchronously without pre-loaded preferences defaults cleanly to Phone setting.
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpWidget(CestaApp(api: h.api, auth: h.auth, database: h.db, network: h.api.network));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Your Lists'), findsOneWidget);
+      expect(_activeBrightness(tester), Brightness.light);
     });
   });
 
@@ -311,6 +622,32 @@ void main() {
       expect(find.text('Ana Souza'), findsOneWidget);
       expect(find.text('Editar'), findsOneWidget);
 
+      // Language row and Language picker sheet at 3.0x text scale on 360x640.
+      await tester.scrollUntilVisible(find.text('Idioma'), 200);
+      expect(find.text('Idioma'), findsOneWidget);
+      await tester.scrollUntilVisible(find.text('Padrão do celular').first, 200);
+      await h.tap(find.text('Padrão do celular').first);
+      expect(tester.takeException(), isNull);
+      final languageSheet = find.byType(BottomSheet);
+      expect(languageSheet, findsOneWidget);
+      expect(find.descendant(of: languageSheet, matching: find.text('Padrão do celular')), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.descendant(of: languageSheet, matching: find.text('Português')),
+        120,
+        scrollable: find.descendant(of: languageSheet, matching: find.byType(Scrollable)),
+      );
+      expect(tester.takeException(), isNull);
+      await h.tap(find.descendant(of: languageSheet, matching: find.text('Português')));
+      expect(tester.takeException(), isNull);
+      expect(languageSheet, findsNothing);
+
+      // Theme swatches at 3.0x text scale on 360x640.
+      await tester.scrollUntilVisible(find.text('Tema'), 200);
+      expect(find.text('Tema'), findsOneWidget);
+      await tester.scrollUntilVisible(find.text('Escuro'), 200);
+      await h.tap(find.text('Escuro'));
+      expect(tester.takeException(), isNull);
+
       await tester.scrollUntilVisible(find.text('Excluídas recentemente'), 200);
       expect(find.text('Excluídas recentemente'), findsOneWidget);
 
@@ -321,8 +658,7 @@ void main() {
       expect(find.text('Atualizada em novembro de 2026'), findsOneWidget);
       await h.tap(find.byTooltip('Voltar'));
 
-      await tester.scrollUntilVisible(find.text('Status do servidor'), 200);
-      expect(find.text('Status do servidor'), findsOneWidget);
+      expect(find.text('Status do servidor'), findsNothing);
       await tester.scrollUntilVisible(find.text('Sair'), 200);
       expect(find.text('Sair'), findsOneWidget);
       await tester.scrollUntilVisible(find.text('Excluir conta'), 200);

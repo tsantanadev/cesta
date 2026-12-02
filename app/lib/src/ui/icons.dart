@@ -27,6 +27,7 @@ abstract final class CesIcons {
   static const restore = IconData(0xe038, fontFamily: _regular);
   static const recentlyDeleted = IconData(0xe1a0, fontFamily: _regular);
   static const back = IconData(0xe138, fontFamily: _regular);
+  static const caretDown = IconData(0xe136, fontFamily: _bold);
   static const search = IconData(0xe30c, fontFamily: _regular);
   static const share = IconData(0xe408, fontFamily: _regular);
   static const privacy = IconData(0xe40c, fontFamily: _regular);

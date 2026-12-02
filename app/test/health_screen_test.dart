@@ -7,17 +7,6 @@ import 'harness/harness.dart';
 const serverStatus = '/server-status';
 
 void main() {
-  testWidgets('is opened from the User menu', (tester) async {
-    final h = Harness(tester)..signedIn();
-    await h.pumpApp();
-
-    await h.openUserMenu();
-    await tester.tap(find.text('Server status'));
-    await tester.pumpAndSettle();
-
-    expect(find.text('Server is up'), findsOneWidget);
-  });
-
   testWidgets('shows the server is up, in English', (tester) async {
     final h = Harness(tester)..signedIn();
 

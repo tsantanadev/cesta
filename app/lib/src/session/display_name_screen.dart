@@ -50,7 +50,9 @@ class _DisplayNameScreenState extends State<DisplayNameScreen> {
       };
     });
     // During onboarding the router moves on once the name is confirmed.
-    if (outcome == DisplayNameOutcome.saved && !widget.onboarding) context.go(Routes.home);
+    if (outcome == DisplayNameOutcome.saved && !widget.onboarding) {
+      context.canPop() ? context.pop() : context.go(Routes.home);
+    }
   }
 
   @override
