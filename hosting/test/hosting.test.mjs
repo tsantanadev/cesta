@@ -266,6 +266,12 @@ test("/privacy language auto-detection and interactive toggle work across locale
   assert.equal(explicitPt.doc.documentElement.lang, "pt-BR");
 });
 
+const sampleSha256Raw = "639ce9be9687fcb43ed5dfce080071fe41308c4f38cb08d8cc1636a588168ee3";
+const sampleSha256Colon =
+  "63:9C:E9:BE:96:87:FC:B4:3E:D5:DF:CE:08:00:71:FE:41:30:8C:4F:38:CB:08:D8:CC:16:36:A5:88:16:8E:E3";
+const sampleSha256AltColon =
+  "AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99:AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99";
+
 test("render-well-known renders prod .well-known files matching native prod app IDs", () => {
   const prodAndroidId = androidAppIdFor("prod");
   const prodIosId = iosBundleIdFor("prod");
@@ -275,7 +281,7 @@ test("render-well-known renders prod .well-known files matching native prod app 
     const res = runRenderer(["--env", "prod", "--out", outDir], {
       APP_ID: prodAndroidId,
       APPLE_TEAM_ID: "ABCDE12345",
-      ANDROID_SHA256_FINGERPRINTS: " AA:BB:CC , , DD:EE:FF ",
+      ANDROID_SHA256_FINGERPRINTS: ` ${sampleSha256AltColon} , , ${sampleSha256Raw} `,
     });
     assert.equal(res.status, 0, res.stderr);
 
@@ -298,7 +304,7 @@ test("render-well-known renders prod .well-known files matching native prod app 
         target: {
           namespace: "android_app",
           package_name: prodAndroidId,
-          sha256_cert_fingerprints: ["AA:BB:CC", "DD:EE:FF"],
+          sha256_cert_fingerprints: [sampleSha256AltColon, sampleSha256Colon],
         },
       },
     ]);
@@ -315,7 +321,7 @@ test("render-well-known renders dev .well-known files with credentials and permi
     const res = runRenderer(["--env", "dev", "--out", outDir], {
       APP_ID: devAndroidId,
       APPLE_TEAM_ID: "DEVTEAM999",
-      ANDROID_SHA256_FINGERPRINTS: "11:22:33",
+      ANDROID_SHA256_FINGERPRINTS: sampleSha256Colon.toLowerCase(),
     });
     assert.equal(res.status, 0, res.stderr);
 
@@ -324,7 +330,7 @@ test("render-well-known renders dev .well-known files with credentials and permi
 
     const assetlinks = JSON.parse(readFileSync(path.join(outDir, "assetlinks.json"), "utf8"));
     assert.equal(assetlinks[0].target.package_name, devAndroidId);
-    assert.deepEqual(assetlinks[0].target.sha256_cert_fingerprints, ["11:22:33"]);
+    assert.deepEqual(assetlinks[0].target.sha256_cert_fingerprints, [sampleSha256Colon]);
   });
 
   withTempDir((outDir) => {
@@ -365,7 +371,7 @@ test("render-well-known rejects invalid --env and missing or placeholder APP_ID"
       for (const appId of [undefined, "", "   ", "REPLACE_ME_APP_ID"]) {
         const env = {
           APPLE_TEAM_ID: "ABCDE12345",
-          ANDROID_SHA256_FINGERPRINTS: "AA:BB:CC",
+          ANDROID_SHA256_FINGERPRINTS: sampleSha256AltColon,
         };
         if (appId !== undefined) env.APP_ID = appId;
         const res = runRenderer(["--env", envName, "--out", outDir], env);
@@ -382,7 +388,7 @@ test("render-well-known fails fast in prod on missing or placeholder signing cre
     const invalidCases = [
       {
         name: "missing APPLE_TEAM_ID",
-        env: { APP_ID: prodAppId, ANDROID_SHA256_FINGERPRINTS: "AA:BB:CC" },
+        env: { APP_ID: prodAppId, ANDROID_SHA256_FINGERPRINTS: sampleSha256AltColon },
         pattern: /APPLE_TEAM_ID/,
       },
       {
@@ -390,7 +396,7 @@ test("render-well-known fails fast in prod on missing or placeholder signing cre
         env: {
           APP_ID: prodAppId,
           APPLE_TEAM_ID: "REPLACE_ME_APPLE_TEAM_ID",
-          ANDROID_SHA256_FINGERPRINTS: "AA:BB:CC",
+          ANDROID_SHA256_FINGERPRINTS: sampleSha256AltColon,
         },
         pattern: /APPLE_TEAM_ID/,
       },
@@ -409,7 +415,7 @@ test("render-well-known fails fast in prod on missing or placeholder signing cre
         env: {
           APP_ID: prodAppId,
           APPLE_TEAM_ID: "ABCDE12345",
-          ANDROID_SHA256_FINGERPRINTS: "AA:BB:CC,REPLACE_ME_SHA256_FINGERPRINT",
+          ANDROID_SHA256_FINGERPRINTS: `${sampleSha256AltColon},REPLACE_ME_SHA256_FINGERPRINT`,
         },
         pattern: /ANDROID_SHA256_FINGERPRINTS/,
       },
@@ -423,7 +429,7 @@ test("render-well-known fails fast in prod on missing or placeholder signing cre
   });
 });
 
-test("render-well-known rejects placeholder signing credentials even in dev", () => {
+test("render-well-known rejects placeholder and malformed signing credentials even in dev", () => {
   const devAppId = androidAppIdFor("dev");
   withTempDir((outDir) => {
     const resApple = runRenderer(["--env", "dev", "--out", outDir], {
@@ -433,12 +439,19 @@ test("render-well-known rejects placeholder signing credentials even in dev", ()
     assert.notEqual(resApple.status, 0);
     assert.match(resApple.stderr, /APPLE_TEAM_ID/);
 
-    const resAndroid = runRenderer(["--env", "dev", "--out", outDir], {
-      APP_ID: devAppId,
-      ANDROID_SHA256_FINGERPRINTS: "REPLACE_ME_SHA256_FINGERPRINT",
-    });
-    assert.notEqual(resAndroid.status, 0);
-    assert.match(resAndroid.stderr, /ANDROID_SHA256_FINGERPRINTS/);
+    for (const bad of [
+      "REPLACE_ME_SHA256_FINGERPRINT",
+      "c8d2c832f5295e8b09960fa75557af96c24a50b8", // SHA-1 (40 hex chars)
+      "AA:BB:CC", // truncated
+      "ZZ".repeat(32), // non-hex
+    ]) {
+      const resAndroid = runRenderer(["--env", "dev", "--out", outDir], {
+        APP_ID: devAppId,
+        ANDROID_SHA256_FINGERPRINTS: bad,
+      });
+      assert.notEqual(resAndroid.status, 0, `expected failure for ${bad}`);
+      assert.match(resAndroid.stderr, /ANDROID_SHA256_FINGERPRINTS/);
+    }
   });
 });
 

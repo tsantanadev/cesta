@@ -37,13 +37,27 @@ const parseArgs = (argv) => {
   return { envName, outDir };
 };
 
+const normalizeSha256Fingerprint = (raw) => {
+  if (hasPlaceholder(raw)) {
+    fail("ANDROID_SHA256_FINGERPRINTS must not contain REPLACE_ME");
+  }
+  const isRawHex = /^[0-9a-fA-F]{64}$/.test(raw);
+  const isColonHex = /^([0-9a-fA-F]{2}:){31}[0-9a-fA-F]{2}$/.test(raw);
+  if (!isRawHex && !isColonHex) {
+    fail(
+      `ANDROID_SHA256_FINGERPRINTS entry "${raw}" must be a 64-hex-character SHA-256 fingerprint (with or without colons)`,
+    );
+  }
+  return raw
+    .replace(/:/g, "")
+    .toUpperCase()
+    .match(/.{2}/g)
+    .join(":");
+};
+
 const { envName, outDir } = parseArgs(process.argv.slice(2));
 const appId = (process.env.APP_ID ?? "").trim();
 const appleTeamId = (process.env.APPLE_TEAM_ID ?? "").trim();
-const fingerprints = (process.env.ANDROID_SHA256_FINGERPRINTS ?? "")
-  .split(",")
-  .map((s) => s.trim())
-  .filter(Boolean);
 
 if (!appId || hasPlaceholder(appId)) {
   fail("APP_ID must be set and must not contain REPLACE_ME");
@@ -51,9 +65,11 @@ if (!appId || hasPlaceholder(appId)) {
 if (appleTeamId && hasPlaceholder(appleTeamId)) {
   fail("APPLE_TEAM_ID must not contain REPLACE_ME");
 }
-if (fingerprints.some(hasPlaceholder)) {
-  fail("ANDROID_SHA256_FINGERPRINTS must not contain REPLACE_ME");
-}
+const fingerprints = (process.env.ANDROID_SHA256_FINGERPRINTS ?? "")
+  .split(",")
+  .map((s) => s.trim())
+  .filter(Boolean)
+  .map(normalizeSha256Fingerprint);
 if (envName === "prod") {
   if (!appleTeamId) {
     fail("APPLE_TEAM_ID is required for prod");
