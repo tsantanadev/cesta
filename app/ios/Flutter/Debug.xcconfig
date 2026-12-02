@@ -1,1 +1,4 @@
 #include "Generated.xcconfig"
+#include "dev.xcconfig"
+// Your Apple team for signing device builds (git-ignored; app/tool/run-iphone.sh writes it).
+#include? "Signing.xcconfig"

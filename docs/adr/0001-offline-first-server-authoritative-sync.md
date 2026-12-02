@@ -12,3 +12,12 @@ Members shop in supermarkets with poor signal, so the app must let them edit Lis
 
 - Every mutation carries a client-generated ID (for idempotent retries) and a timestamp, and every row carries a version/updated-at for cursoring.
 - Authorization is re-checked on every pushed mutation. A device may hold mutations for a List the User was removed from, and those are rejected.
+
+## Notes
+
+- **2026-11-26 (#6):** Lists shipped online-only at first. The app caches the User's Lists so the Lists screen shows them offline, but creating, renaming, deleting and restoring a List need the network. List mutations move to the outbox with #7, which brings the outbox and sync. They already carry client-generated IDs, so creates retry idempotently.
+- **2026-11-27 (#7):** Conflicts resolve last-write-wins per field in the order the server receives the mutations. The client timestamp each mutation carries is recorded only for diagnosis and never decides a conflict.
+- **2026-11-27 (#7):** List mutations (create, rename, delete, restore) stay online-only for now. Contrary to the note above, #7 put only Item mutations in the outbox; moving List mutations there is left to #28.
+- **2026-11-30 (#11):** Removing an Editor and leaving a List are online-only too: they change who may sync a List, so they don't fit the outbox. A change pushed after the User's membership ended is refused with `not_a_member`. The device then drops that List's pending changes, and the List's tombstone on the next pull says whether the User was removed (the app shows a Toast) or left (dropped silently).
+- **2026-11-30 (#11):** An initial pull (no cursor) leaves out the tombstones of ended memberships, on every page of the initial pull, not just the first: until its last page, the pull hands out cursors of a second format (`v1i`, beside `v1`) that carry "still initial". Cursors stay opaque to devices. Known gap: a membership that ends between two pages of an initial pull sends no tombstone, so the device keeps whatever of that List it already pulled.
+- **2026-11-30 (#11):** When an Editor's membership ends or starts again, the Items they added or checked and the history entries they cleared get a new change number. Devices that already hold them pull them again, with `formerMember` set or the name back. Devices take "former member" only from the server, never from their cached Members.

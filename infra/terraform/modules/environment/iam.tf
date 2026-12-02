@@ -33,6 +33,12 @@ resource "google_secret_manager_secret_iam_member" "backend" {
   member    = google_service_account.backend.member
 }
 
+resource "google_project_iam_member" "backend_firebase_auth" {
+  project = var.project_id
+  role    = "roles/firebaseauth.admin"
+  member  = google_service_account.backend.member
+}
+
 resource "google_secret_manager_secret_iam_member" "migrate" {
   secret_id = google_secret_manager_secret.database["database-url-direct"].id
   role      = "roles/secretmanager.secretAccessor"
