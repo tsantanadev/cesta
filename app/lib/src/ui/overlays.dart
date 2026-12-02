@@ -278,3 +278,133 @@ class _SheetCloseButton extends StatelessWidget {
     );
   }
 }
+
+/// Shows a single-choice picker bottom sheet (Figma "08b Language" 79:7034,
+/// "08c Language, many languages" 80:7204): pinned header, pinned
+/// [pinnedOption], 1 dp divider, and a scrollable list of [options] capped at
+/// 360 dp so the header and default option stay visible as [options] grows.
+Future<void> showCesPickerSheet(
+  BuildContext context, {
+  required String title,
+  required String closeTooltip,
+  required CesPickerOption pinnedOption,
+  required List<CesPickerOption> options,
+}) => showModalBottomSheet<void>(
+  context: context,
+  isScrollControlled: true,
+  builder: (context) {
+    final scheme = Theme.of(context).colorScheme;
+    return SafeArea(
+      top: false,
+      minimum: const EdgeInsets.only(bottom: 34),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 10, 20, 0),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Center(
+              child: Container(
+                width: 40,
+                height: 4,
+                decoration: BoxDecoration(color: scheme.outlineVariant, borderRadius: BorderRadius.circular(2)),
+              ),
+            ),
+            const SizedBox(height: 20),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    title,
+                    style: TextStyle(
+                      fontFamily: CestaFonts.family,
+                      fontWeight: FontWeight.w700,
+                      fontSize: 17,
+                      color: scheme.onSurface,
+                    ),
+                  ),
+                ),
+                SizedBox(width: context.spacing.sm),
+                _SheetCloseButton(tooltip: closeTooltip),
+              ],
+            ),
+            const SizedBox(height: 20),
+            pinnedOption,
+            const SizedBox(height: 12),
+            Container(height: 1, color: scheme.outlineVariant),
+            const SizedBox(height: 12),
+            Flexible(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxHeight: 360),
+                child: Scrollbar(
+                  child: ListView.separated(
+                    shrinkWrap: true,
+                    physics: const ClampingScrollPhysics(),
+                    itemCount: options.length,
+                    separatorBuilder: (_, _) => const SizedBox(height: 8),
+                    itemBuilder: (context, index) => options[index],
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  },
+);
+
+/// One selectable option inside [showCesPickerSheet] (Figma "08b Language"
+/// 79:7034): 56 dp minimum height, 16 dp radius, Alface fill, Bold label with
+/// trailing Folha checkmark when [selected], SemiBold when unselected.
+class CesPickerOption extends StatelessWidget {
+  const CesPickerOption({super.key, required this.label, required this.selected, required this.onTap});
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  void _tap(BuildContext context) {
+    Navigator.of(context).pop();
+    onTap();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Semantics(
+      button: true,
+      selected: selected,
+      child: Material(
+        color: scheme.surface,
+        borderRadius: BorderRadius.circular(CestaRadii.card),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: () => _tap(context),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 56),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      label,
+                      style: TextStyle(
+                        fontFamily: CestaFonts.family,
+                        fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
+                        fontSize: 16,
+                        color: scheme.onSurface,
+                      ),
+                    ),
+                  ),
+                  if (selected) ...[const SizedBox(width: 12), Icon(CesIcons.check, size: 24, color: scheme.primary)],
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

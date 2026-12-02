@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../l10n/app_localizations.dart';
+import 'account/preferences_controller.dart';
 import 'api/generated/cesta_api.dart';
 import 'auth/auth_gateway.dart';
 import 'db/app_database.dart';
@@ -31,8 +32,9 @@ class CestaApp extends StatefulWidget {
     required this.auth,
     required this.database,
     required this.network,
+    this.preferences,
     this.locale,
-    this.themeMode = ThemeMode.system,
+    this.themeMode,
     this.initialLocation,
   });
 
@@ -41,9 +43,15 @@ class CestaApp extends StatefulWidget {
   final AppDatabase database;
   final NetworkStatus network;
 
-  /// Forces a locale; null follows the device.
+  /// Pre-loaded device preferences, so the first frame builds with the saved
+  /// Language and Theme without a flash.
+  final PreferencesController? preferences;
+
+  /// Forces a locale when non-null; otherwise [preferences] decides.
   final Locale? locale;
-  final ThemeMode themeMode;
+
+  /// Forces a theme mode when non-null; otherwise [preferences] decides.
+  final ThemeMode? themeMode;
 
   /// The route to open first (tests); the session may redirect it.
   final String? initialLocation;
@@ -53,6 +61,8 @@ class CestaApp extends StatefulWidget {
 }
 
 class _CestaAppState extends State<CestaApp> {
+  late final PreferencesController _preferences;
+  late final bool _ownsPreferences;
   late final SessionController _session;
   late final ListsController _lists;
   late final ChangeOutbox _outbox;
@@ -68,6 +78,13 @@ class _CestaAppState extends State<CestaApp> {
   @override
   void initState() {
     super.initState();
+    _ownsPreferences = widget.preferences == null;
+    if (widget.preferences case final provided?) {
+      _preferences = provided;
+    } else {
+      _preferences = PreferencesController(widget.database);
+      unawaited(_preferences.restore());
+    }
     _session = SessionController(auth: widget.auth, api: widget.api, db: widget.database)..start();
     _lists = ListsController(api: widget.api, db: widget.database, session: _session);
     _outbox = ChangeOutbox(widget.database);
@@ -95,6 +112,7 @@ class _CestaAppState extends State<CestaApp> {
       pending: _pending,
       sharing: Sharing(api: widget.api, db: widget.database),
       members: _members,
+      preferences: _preferences,
       initialLocation: widget.initialLocation,
     );
   }
@@ -238,19 +256,23 @@ class _CestaAppState extends State<CestaApp> {
     _router.dispose();
     _lists.dispose();
     _session.dispose();
+    if (_ownsPreferences) _preferences.dispose();
     super.dispose();
   }
 
   @override
-  Widget build(BuildContext context) => MaterialApp.router(
-    routerConfig: _router,
-    scaffoldMessengerKey: _messenger,
-    onGenerateTitle: (context) => AppLocalizations.of(context).appTitle,
-    theme: CestaTheme.light(),
-    darkTheme: CestaTheme.dark(),
-    themeMode: widget.themeMode,
-    locale: widget.locale,
-    supportedLocales: AppLocalizations.supportedLocales,
-    localizationsDelegates: const [AppLocalizations.delegate, ...GlobalMaterialLocalizations.delegates],
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: _preferences,
+    builder: (context, _) => MaterialApp.router(
+      routerConfig: _router,
+      scaffoldMessengerKey: _messenger,
+      onGenerateTitle: (context) => AppLocalizations.of(context).appTitle,
+      theme: CestaTheme.light(),
+      darkTheme: CestaTheme.dark(),
+      themeMode: widget.themeMode ?? _preferences.themeMode,
+      locale: widget.locale ?? _preferences.locale,
+      supportedLocales: AppLocalizations.supportedLocales,
+      localizationsDelegates: const [AppLocalizations.delegate, ...GlobalMaterialLocalizations.delegates],
+    ),
   );
 }

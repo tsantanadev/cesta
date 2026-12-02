@@ -175,6 +175,18 @@ class MadeShareLinks extends Table {
   Set<Column> get primaryKey => {listId};
 }
 
+/// Device-level display preferences (single row, id 1): [languageTag] (nullable
+/// BCP-47 language tag; null follows the phone setting) and [themeMode]
+/// (`system`, `light`, or `dark`). Preserved across sign-out and User deletion.
+class DevicePreferences extends Table {
+  IntColumn get id => integer()();
+  TextColumn get languageTag => text().nullable()();
+  TextColumn get themeMode => text().withDefault(const Constant('system'))();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
 /// Stores [Role] by its API wire value.
 class _RoleConverter extends TypeConverter<Role, String> {
   const _RoleConverter();
@@ -254,13 +266,14 @@ class _HealthDatabaseConverter extends TypeConverter<HealthDatabase, String> {
     SyncCursor,
     PendingDeepLink,
     MadeShareLinks,
+    DevicePreferences,
   ],
 )
 class AppDatabase extends _$AppDatabase {
   AppDatabase(super.executor);
 
   @override
-  int get schemaVersion => 8;
+  int get schemaVersion => 9;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -285,8 +298,21 @@ class AppDatabase extends _$AppDatabase {
         await m.addColumn(syncedItems, syncedItems.addedByFormerMember);
         await m.addColumn(syncedItems, syncedItems.checkedByFormerMember);
       }
+      if (from < 9) await m.createTable(devicePreferences);
     },
   );
+
+  Future<DevicePreference?> readDevicePreferences() =>
+      (select(devicePreferences)..where((t) => t.id.equals(1))).getSingleOrNull();
+
+  Future<void> saveDevicePreferences({required String? languageTag, required String themeMode}) =>
+      into(devicePreferences).insertOnConflictUpdate(
+        DevicePreferencesCompanion.insert(
+          id: const Value(1),
+          languageTag: Value(languageTag),
+          themeMode: Value(themeMode),
+        ),
+      );
 
   /// Keeps [location] as the deep link to open after sign-in, or forgets it when null.
   Future<void> savePendingLink(String? location) => location == null

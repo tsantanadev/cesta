@@ -2,6 +2,7 @@ import 'package:drift_flutter/drift_flutter.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'src/account/preferences_controller.dart';
 import 'src/api/api_transport.dart';
 import 'src/api/generated/cesta_api.dart';
 import 'src/app.dart';
@@ -20,5 +21,6 @@ Future<void> main() async {
   final auth = FirebaseAuthGateway();
   final api = CestaApi(createApiTransport(baseUrl: apiBaseUrl, idToken: auth.idToken)).api;
   final database = AppDatabase(driftDatabase(name: 'cesta'));
-  runApp(CestaApp(api: api, auth: auth, database: database, network: DeviceNetworkStatus()));
+  final preferences = await PreferencesController.load(database);
+  runApp(CestaApp(api: api, auth: auth, database: database, network: DeviceNetworkStatus(), preferences: preferences));
 }

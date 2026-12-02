@@ -754,6 +754,21 @@ class AppLocalizationsPt extends AppLocalizations {
   String get accountDelete => 'Excluir conta';
 
   @override
+  String get accountLanguage => 'Idioma';
+
+  @override
+  String get accountTheme => 'Tema';
+
+  @override
+  String get accountPhoneSetting => 'Padrão do celular';
+
+  @override
+  String get accountThemeLight => 'Claro';
+
+  @override
+  String get accountThemeDark => 'Escuro';
+
+  @override
   String get privacyUpdated => 'Atualizada em novembro de 2026';
 
   @override

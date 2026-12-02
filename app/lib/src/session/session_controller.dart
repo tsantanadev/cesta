@@ -46,6 +46,12 @@ class SessionController extends ChangeNotifier {
   final ApiClient _api;
   final AppDatabase _db;
   StreamSubscription<AuthSession?>? _sessions;
+  final _routing = _RoutingNotifier();
+
+  /// Fires only when session state relevant to routing changes (status, signed-in
+  /// User identity, or display-name confirmation), so profile edits don't reset
+  /// imperative navigation stacks.
+  Listenable get routing => _routing;
 
   SessionStatus get status => _status;
   SessionStatus _status = SessionStatus.starting;
@@ -255,8 +261,25 @@ class SessionController extends ChangeNotifier {
   }
 
   @override
+  void notifyListeners() {
+    _routing.update((_status, _user?.id, _user?.displayNameConfirmed));
+    super.notifyListeners();
+  }
+
+  @override
   void dispose() {
     unawaited(_sessions?.cancel());
+    _routing.dispose();
     super.dispose();
+  }
+}
+
+class _RoutingNotifier extends ChangeNotifier {
+  (SessionStatus, String?, bool?) _snapshot = (SessionStatus.starting, null, null);
+
+  void update((SessionStatus, String?, bool?) next) {
+    if (next == _snapshot) return;
+    _snapshot = next;
+    notifyListeners();
   }
 }

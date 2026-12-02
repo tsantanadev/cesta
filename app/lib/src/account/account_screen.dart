@@ -9,15 +9,18 @@ import '../routes.dart';
 import '../session/session_controller.dart';
 import '../ui/components.dart';
 import 'delete_account_sheet.dart';
+import 'language_sheet.dart';
+import 'preferences_controller.dart';
 
 /// Account screen (Figma "08 Account" 24:794): display name with Edit,
-/// Recently deleted, Privacy policy, Server status, Sign out, and Delete
+/// Language, Theme, Recently deleted, Privacy policy, Sign out, and Delete
 /// account.
 class AccountScreen extends StatefulWidget {
-  const AccountScreen({super.key, required this.session, required this.lists});
+  const AccountScreen({super.key, required this.session, required this.lists, required this.preferences});
 
   final SessionController session;
   final ListsController lists;
+  final PreferencesController preferences;
 
   @override
   State<AccountScreen> createState() => _AccountScreenState();
@@ -33,9 +36,10 @@ class _AccountScreenState extends State<AccountScreen> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     return ListenableBuilder(
-      listenable: Listenable.merge([widget.session, widget.lists]),
+      listenable: Listenable.merge([widget.session, widget.lists, widget.preferences]),
       builder: (context, _) {
         final displayName = widget.session.user?.displayName ?? '';
+        final languageLabel = widget.preferences.selectedLanguage?.nativeName ?? l10n.accountPhoneSetting;
         return CesPageScaffold(
           title: l10n.accountTitle,
           onBack: () => context.canPop() ? context.pop() : context.go(Routes.home),
@@ -51,6 +55,27 @@ class _AccountScreenState extends State<AccountScreen> {
                   ),
                 ],
                 [
+                  CesPreferenceSection(
+                    title: l10n.accountLanguage,
+                    child: CesDropdownCard(
+                      value: languageLabel,
+                      onPressed: () => unawaited(showLanguageSheet(context, preferences: widget.preferences)),
+                    ),
+                  ),
+                ],
+                [
+                  CesPreferenceSection(
+                    title: l10n.accountTheme,
+                    child: CesThemePicker(
+                      selected: widget.preferences.themeMode,
+                      onChanged: widget.preferences.setThemeMode,
+                      systemLabel: l10n.accountPhoneSetting,
+                      lightLabel: l10n.accountThemeLight,
+                      darkLabel: l10n.accountThemeDark,
+                    ),
+                  ),
+                ],
+                [
                   CesActionCard(
                     icon: CesIcons.recentlyDeleted,
                     label: l10n.listsRecentlyDeleted,
@@ -60,11 +85,6 @@ class _AccountScreenState extends State<AccountScreen> {
                     icon: CesIcons.privacy,
                     label: l10n.accountPrivacyPolicy,
                     onPressed: () => unawaited(context.push(Routes.privacyPolicy)),
-                  ),
-                  CesActionCard(
-                    icon: CesIcons.server,
-                    label: l10n.userMenuServerStatus,
-                    onPressed: () => unawaited(context.push(Routes.serverStatus)),
                   ),
                 ],
                 [
