@@ -15,6 +15,8 @@ import (
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 
 	"github.com/tsantanadev/cesta/backend/internal/httpapi"
+	"github.com/tsantanadev/cesta/backend/internal/platform/clock"
+	"github.com/tsantanadev/cesta/backend/internal/platform/ratelimit"
 )
 
 type okPinger struct{}
@@ -53,7 +55,11 @@ func spanAttrs(span tracetest.SpanStub) map[string]string {
 func TestInstrumentHTTPNamesSpansAndTagsMatchedRoute(t *testing.T) {
 	mem, reader := setupTestTelemetry(t)
 
-	api := &httpapi.Server{DB: okPinger{}, Logger: slog.New(slog.DiscardHandler)}
+	api := &httpapi.Server{
+		DB:     okPinger{},
+		Logger: slog.New(slog.DiscardHandler),
+		PerIP:  ratelimit.New(DefaultRateLimits.PerIP, clock.System{}),
+	}
 	h := instrumentHTTP(api.Handler())
 
 	rec := httptest.NewRecorder()

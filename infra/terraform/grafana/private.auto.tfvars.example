@@ -1,0 +1,4 @@
+# Copy to private.auto.tfvars (gitignored). Kept out of the public repo.
+grafana_url = "https://<stack>.grafana.net"
+# Or leave this out and export GRAFANA_AUTH instead.
+grafana_auth = "glsa_XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX_XXXXXXXX"

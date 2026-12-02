@@ -10,15 +10,103 @@ import (
 	"compress/flate"
 	"context"
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
 	"path"
 	"strings"
+	"time"
 
 	"github.com/getkin/kin-openapi/openapi3"
+	"github.com/oapi-codegen/nullable"
 	"github.com/oapi-codegen/runtime"
+	openapi_types "github.com/oapi-codegen/runtime/types"
 )
+
+// Defines values for ApiErrorCode.
+const (
+	ApiErrorCodeCannotRemoveOwner  ApiErrorCode = "cannot_remove_owner"
+	ApiErrorCodeInternal           ApiErrorCode = "internal"
+	ApiErrorCodeInvalidDisplayName ApiErrorCode = "invalid_display_name"
+	ApiErrorCodeInvalidItem        ApiErrorCode = "invalid_item"
+	ApiErrorCodeInvalidListName    ApiErrorCode = "invalid_list_name"
+	ApiErrorCodeInvalidRequest     ApiErrorCode = "invalid_request"
+	ApiErrorCodeItemDeleted        ApiErrorCode = "item_deleted"
+	ApiErrorCodeItemNotChecked     ApiErrorCode = "item_not_checked"
+	ApiErrorCodeItemNotFound       ApiErrorCode = "item_not_found"
+	ApiErrorCodeLimitExceeded      ApiErrorCode = "limit_exceeded"
+	ApiErrorCodeListDeleted        ApiErrorCode = "list_deleted"
+	ApiErrorCodeListFull           ApiErrorCode = "list_full"
+	ApiErrorCodeListIdTaken        ApiErrorCode = "list_id_taken"
+	ApiErrorCodeListNotFound       ApiErrorCode = "list_not_found"
+	ApiErrorCodeMemberNotFound     ApiErrorCode = "member_not_found"
+	ApiErrorCodeNotAMember         ApiErrorCode = "not_a_member"
+	ApiErrorCodeNotListOwner       ApiErrorCode = "not_list_owner"
+	ApiErrorCodeOwnerCannotLeave   ApiErrorCode = "owner_cannot_leave"
+	ApiErrorCodeRateLimited        ApiErrorCode = "rate_limited"
+	ApiErrorCodeShareLinkExpired   ApiErrorCode = "share_link_expired"
+	ApiErrorCodeShareLinkNotFound  ApiErrorCode = "share_link_not_found"
+	ApiErrorCodeShareLinkReplaced  ApiErrorCode = "share_link_replaced"
+	ApiErrorCodeShareLinkRevoked   ApiErrorCode = "share_link_revoked"
+	ApiErrorCodeUnauthenticated    ApiErrorCode = "unauthenticated"
+)
+
+// Valid indicates whether the value is a known member of the ApiErrorCode enum.
+func (e ApiErrorCode) Valid() bool {
+	switch e {
+	case ApiErrorCodeCannotRemoveOwner:
+		return true
+	case ApiErrorCodeInternal:
+		return true
+	case ApiErrorCodeInvalidDisplayName:
+		return true
+	case ApiErrorCodeInvalidItem:
+		return true
+	case ApiErrorCodeInvalidListName:
+		return true
+	case ApiErrorCodeInvalidRequest:
+		return true
+	case ApiErrorCodeItemDeleted:
+		return true
+	case ApiErrorCodeItemNotChecked:
+		return true
+	case ApiErrorCodeItemNotFound:
+		return true
+	case ApiErrorCodeLimitExceeded:
+		return true
+	case ApiErrorCodeListDeleted:
+		return true
+	case ApiErrorCodeListFull:
+		return true
+	case ApiErrorCodeListIdTaken:
+		return true
+	case ApiErrorCodeListNotFound:
+		return true
+	case ApiErrorCodeMemberNotFound:
+		return true
+	case ApiErrorCodeNotAMember:
+		return true
+	case ApiErrorCodeNotListOwner:
+		return true
+	case ApiErrorCodeOwnerCannotLeave:
+		return true
+	case ApiErrorCodeRateLimited:
+		return true
+	case ApiErrorCodeShareLinkExpired:
+		return true
+	case ApiErrorCodeShareLinkNotFound:
+		return true
+	case ApiErrorCodeShareLinkReplaced:
+		return true
+	case ApiErrorCodeShareLinkRevoked:
+		return true
+	case ApiErrorCodeUnauthenticated:
+		return true
+	default:
+		return false
+	}
+}
 
 // Defines values for HealthDatabase.
 const (
@@ -56,6 +144,261 @@ func (e HealthStatus) Valid() bool {
 	}
 }
 
+// Defines values for HistoryEntryUnit.
+const (
+	HistoryEntryUnitG           HistoryEntryUnit = "g"
+	HistoryEntryUnitKg          HistoryEntryUnit = "kg"
+	HistoryEntryUnitL           HistoryEntryUnit = "L"
+	HistoryEntryUnitLessThannil HistoryEntryUnit = "<nil>"
+	HistoryEntryUnitMl          HistoryEntryUnit = "ml"
+	HistoryEntryUnitPack        HistoryEntryUnit = "pack"
+	HistoryEntryUnitUn          HistoryEntryUnit = "un"
+)
+
+// Valid indicates whether the value is a known member of the HistoryEntryUnit enum.
+func (e HistoryEntryUnit) Valid() bool {
+	switch e {
+	case HistoryEntryUnitG:
+		return true
+	case HistoryEntryUnitKg:
+		return true
+	case HistoryEntryUnitL:
+		return true
+	case HistoryEntryUnitLessThannil:
+		return true
+	case HistoryEntryUnitMl:
+		return true
+	case HistoryEntryUnitPack:
+		return true
+	case HistoryEntryUnitUn:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ItemUnit.
+const (
+	ItemUnitG           ItemUnit = "g"
+	ItemUnitKg          ItemUnit = "kg"
+	ItemUnitL           ItemUnit = "L"
+	ItemUnitLessThannil ItemUnit = "<nil>"
+	ItemUnitMl          ItemUnit = "ml"
+	ItemUnitPack        ItemUnit = "pack"
+	ItemUnitUn          ItemUnit = "un"
+)
+
+// Valid indicates whether the value is a known member of the ItemUnit enum.
+func (e ItemUnit) Valid() bool {
+	switch e {
+	case ItemUnitG:
+		return true
+	case ItemUnitKg:
+		return true
+	case ItemUnitL:
+		return true
+	case ItemUnitLessThannil:
+		return true
+	case ItemUnitMl:
+		return true
+	case ItemUnitPack:
+		return true
+	case ItemUnitUn:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ItemFieldsUnit.
+const (
+	ItemFieldsUnitG           ItemFieldsUnit = "g"
+	ItemFieldsUnitKg          ItemFieldsUnit = "kg"
+	ItemFieldsUnitL           ItemFieldsUnit = "L"
+	ItemFieldsUnitLessThannil ItemFieldsUnit = "<nil>"
+	ItemFieldsUnitMl          ItemFieldsUnit = "ml"
+	ItemFieldsUnitPack        ItemFieldsUnit = "pack"
+	ItemFieldsUnitUn          ItemFieldsUnit = "un"
+)
+
+// Valid indicates whether the value is a known member of the ItemFieldsUnit enum.
+func (e ItemFieldsUnit) Valid() bool {
+	switch e {
+	case ItemFieldsUnitG:
+		return true
+	case ItemFieldsUnitKg:
+		return true
+	case ItemFieldsUnitL:
+		return true
+	case ItemFieldsUnitLessThannil:
+		return true
+	case ItemFieldsUnitMl:
+		return true
+	case ItemFieldsUnitPack:
+		return true
+	case ItemFieldsUnitUn:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for MutationType.
+const (
+	ItemClear  MutationType = "item_clear"
+	ItemCreate MutationType = "item_create"
+	ItemDelete MutationType = "item_delete"
+	ItemUpdate MutationType = "item_update"
+)
+
+// Valid indicates whether the value is a known member of the MutationType enum.
+func (e MutationType) Valid() bool {
+	switch e {
+	case ItemClear:
+		return true
+	case ItemCreate:
+		return true
+	case ItemDelete:
+		return true
+	case ItemUpdate:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for MutationResultStatus.
+const (
+	Applied  MutationResultStatus = "applied"
+	Rejected MutationResultStatus = "rejected"
+)
+
+// Valid indicates whether the value is a known member of the MutationResultStatus enum.
+func (e MutationResultStatus) Valid() bool {
+	switch e {
+	case Applied:
+		return true
+	case Rejected:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for Role.
+const (
+	Editor Role = "editor"
+	Owner  Role = "owner"
+)
+
+// Valid indicates whether the value is a known member of the Role enum.
+func (e Role) Valid() bool {
+	switch e {
+	case Editor:
+		return true
+	case Owner:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ShareLinkPreviewState.
+const (
+	Expired  ShareLinkPreviewState = "expired"
+	Replaced ShareLinkPreviewState = "replaced"
+	Revoked  ShareLinkPreviewState = "revoked"
+	Works    ShareLinkPreviewState = "works"
+)
+
+// Valid indicates whether the value is a known member of the ShareLinkPreviewState enum.
+func (e ShareLinkPreviewState) Valid() bool {
+	switch e {
+	case Expired:
+		return true
+	case Replaced:
+		return true
+	case Revoked:
+		return true
+	case Works:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for TombstoneReason.
+const (
+	Deleted        TombstoneReason = "deleted"
+	DeletedByOwner TombstoneReason = "deleted_by_owner"
+	Left           TombstoneReason = "left"
+	Removed        TombstoneReason = "removed"
+)
+
+// Valid indicates whether the value is a known member of the TombstoneReason enum.
+func (e TombstoneReason) Valid() bool {
+	switch e {
+	case Deleted:
+		return true
+	case DeletedByOwner:
+		return true
+	case Left:
+		return true
+	case Removed:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for TombstoneType.
+const (
+	TombstoneTypeItem TombstoneType = "item"
+	TombstoneTypeList TombstoneType = "list"
+)
+
+// Valid indicates whether the value is a known member of the TombstoneType enum.
+func (e TombstoneType) Valid() bool {
+	switch e {
+	case TombstoneTypeItem:
+		return true
+	case TombstoneTypeList:
+		return true
+	default:
+		return false
+	}
+}
+
+// ApiError defines model for ApiError.
+type ApiError struct {
+	// Code Stable machine-readable reason.
+	Code ApiErrorCode `json:"code"`
+
+	// Limit Present when code is limit_exceeded or list_full: the configured maximum reached (Lists the User owns, or Members of the List).
+	Limit *int `json:"limit,omitempty"`
+
+	// Message Human-readable explanation, in English, for logs and debugging.
+	Message string `json:"message"`
+}
+
+// ApiErrorCode Stable machine-readable reason.
+type ApiErrorCode string
+
+// DeletedList defines model for DeletedList.
+type DeletedList struct {
+	DeletedAt time.Time          `json:"deletedAt"`
+	Id        openapi_types.UUID `json:"id"`
+	Name      string             `json:"name"`
+
+	// PurgeAt When the List stops being restorable and is removed for good (30 days after deletedAt).
+	PurgeAt time.Time `json:"purgeAt"`
+}
+
+// DeletedLists defines model for DeletedLists.
+type DeletedLists struct {
+	Lists []DeletedList `json:"lists"`
+}
+
 // Health defines model for Health.
 type Health struct {
 	Database HealthDatabase `json:"database"`
@@ -68,8 +411,386 @@ type HealthDatabase string
 // HealthStatus defines model for Health.Status.
 type HealthStatus string
 
+// HistoryEntry An Item that was bought: checked, then cleared from its List (Clear checked). One per cleared Item, identified by the Item's ID; entries never change.
+type HistoryEntry struct {
+	ClearedAt time.Time `json:"clearedAt"`
+	ClearedBy UserRef   `json:"clearedBy"`
+
+	// ItemId The cleared Item's ID.
+	ItemId   openapi_types.UUID                  `json:"itemId"`
+	ListId   openapi_types.UUID                  `json:"listId"`
+	Name     string                              `json:"name"`
+	Note     nullable.Nullable[string]           `json:"note"`
+	Quantity nullable.Nullable[string]           `json:"quantity"`
+	Unit     nullable.Nullable[HistoryEntryUnit] `json:"unit"`
+}
+
+// HistoryEntryUnit defines model for HistoryEntry.Unit.
+type HistoryEntryUnit string
+
+// Item defines model for Item.
+type Item struct {
+	AddedAt   time.Time                    `json:"addedAt"`
+	AddedBy   UserRef                      `json:"addedBy"`
+	CheckedAt nullable.Nullable[time.Time] `json:"checkedAt,omitempty"`
+	CheckedBy nullable.Nullable[struct {
+		DisplayName string `json:"displayName"`
+
+		// FormerMember True when this User is no longer an active Member of the List; displayName is empty.
+		FormerMember *bool              `json:"formerMember,omitempty"`
+		Id           openapi_types.UUID `json:"id"`
+	}] `json:"checkedBy,omitempty"`
+	Id     openapi_types.UUID        `json:"id"`
+	ListId openapi_types.UUID        `json:"listId"`
+	Name   string                    `json:"name"`
+	Note   nullable.Nullable[string] `json:"note,omitempty"`
+
+	// Quantity A positive decimal as a string, to keep it exact (e.g. "1.5"). Zero is not allowed.
+	Quantity nullable.Nullable[string] `json:"quantity,omitempty"`
+
+	// Unit Fixed set, not extendable. The app shows "un" as "units" in English.
+	Unit      nullable.Nullable[ItemUnit] `json:"unit,omitempty"`
+	UpdatedAt time.Time                   `json:"updatedAt"`
+}
+
+// ItemUnit Fixed set, not extendable. The app shows "un" as "units" in English.
+type ItemUnit string
+
+// ItemFields The fields a mutation sets. On item_update only the fields present change; sending null clears an optional field. checked true marks the Item bought by the pushing User at receipt time; false unchecks it.
+type ItemFields struct {
+	Checked *bool `json:"checked,omitempty"`
+
+	// Name Trimmed; required on item_create and can't be cleared.
+	Name *string                   `json:"name,omitempty"`
+	Note nullable.Nullable[string] `json:"note,omitempty"`
+
+	// Quantity A positive decimal as a string, to keep it exact (e.g. "1.5"). Zero is not allowed.
+	Quantity nullable.Nullable[string] `json:"quantity,omitempty"`
+
+	// Unit Fixed set, not extendable. The app shows "un" as "units" in English.
+	Unit nullable.Nullable[ItemFieldsUnit] `json:"unit,omitempty"`
+}
+
+// ItemFieldsUnit Fixed set, not extendable. The app shows "un" as "units" in English.
+type ItemFieldsUnit string
+
+// ListCreate defines model for ListCreate.
+type ListCreate struct {
+	// Id Chosen by the client, so the List can be created offline and retried safely.
+	Id openapi_types.UUID `json:"id"`
+
+	// Name Trimmed; must contain at least one visible character and no control characters.
+	Name ListName `json:"name"`
+}
+
+// ListMembersResponse defines model for ListMembersResponse.
+type ListMembersResponse struct {
+	// MaxMembers The configured maximum number of Members a List can have, including the Owner.
+	MaxMembers int `json:"maxMembers"`
+
+	// Members Active Members of the List, Owner first and then Editors by joinedAt ascending.
+	Members []MemberSummary `json:"members"`
+}
+
+// ListName Trimmed; must contain at least one visible character and no control characters.
+type ListName = string
+
+// ListRename defines model for ListRename.
+type ListRename struct {
+	// Name Trimmed; must contain at least one visible character and no control characters.
+	Name ListName `json:"name"`
+}
+
+// ListSummaries defines model for ListSummaries.
+type ListSummaries struct {
+	Lists []ListSummary `json:"lists"`
+}
+
+// ListSummary defines model for ListSummary.
+type ListSummary struct {
+	CreatedAt time.Time          `json:"createdAt"`
+	Id        openapi_types.UUID `json:"id"`
+
+	// MemberCount Members of the List, including the Owner.
+	MemberCount int `json:"memberCount"`
+
+	// Members Active Members of the List, Owner first and then Editors by joinedAt ascending.
+	Members []MemberSummary `json:"members"`
+	Name    string          `json:"name"`
+
+	// Role A Member's Role on the List.
+	Role Role `json:"role"`
+
+	// UncheckedItemCount Items on the List that are not checked.
+	UncheckedItemCount int `json:"uncheckedItemCount"`
+}
+
+// MemberSummary defines model for MemberSummary.
+type MemberSummary struct {
+	DisplayName string             `json:"displayName"`
+	Id          openapi_types.UUID `json:"id"`
+	JoinedAt    time.Time          `json:"joinedAt"`
+
+	// Role A Member's Role on the List.
+	Role Role `json:"role"`
+}
+
+// Mutation defines model for Mutation.
+type Mutation struct {
+	ClientTimestamp time.Time `json:"clientTimestamp"`
+
+	// EntityId The Item's ID, chosen by the client on item_create.
+	EntityId openapi_types.UUID `json:"entityId"`
+
+	// Fields The fields a mutation sets. On item_update only the fields present change; sending null clears an optional field. checked true marks the Item bought by the pushing User at receipt time; false unchecks it.
+	Fields *ItemFields `json:"fields,omitempty"`
+
+	// Id Client mutation ID; retrying the same ID is safe.
+	Id openapi_types.UUID `json:"id"`
+
+	// ListId Required on item_create; optional on other mutations (used to report list_deleted if the List was deleted).
+	ListId *openapi_types.UUID `json:"listId,omitempty"`
+	Type   MutationType        `json:"type"`
+}
+
+// MutationType defines model for Mutation.Type.
+type MutationType string
+
+// MutationResult defines model for MutationResult.
+type MutationResult struct {
+	MutationId openapi_types.UUID   `json:"mutationId"`
+	Reason     *ApiError            `json:"reason,omitempty"`
+	Status     MutationResultStatus `json:"status"`
+}
+
+// MutationResultStatus defines model for MutationResult.Status.
+type MutationResultStatus string
+
+// PullResponse defines model for PullResponse.
+type PullResponse struct {
+	// Cursor Opaque; pass to the next pull.
+	Cursor  string `json:"cursor"`
+	HasMore bool   `json:"hasMore"`
+
+	// History Item history entries recorded since the cursor.
+	History    []HistoryEntry `json:"history"`
+	Items      []Item         `json:"items"`
+	Tombstones []Tombstone    `json:"tombstones"`
+}
+
+// PushRequest defines model for PushRequest.
+type PushRequest struct {
+	Mutations []Mutation `json:"mutations"`
+}
+
+// PushResponse defines model for PushResponse.
+type PushResponse struct {
+	Results []MutationResult `json:"results"`
+}
+
+// Role A Member's Role on the List.
+type Role string
+
+// ShareLink defines model for ShareLink.
+type ShareLink struct {
+	CreatedAt time.Time `json:"createdAt"`
+
+	// ExpiresAt When it stops working, 7 days after it was made.
+	ExpiresAt time.Time `json:"expiresAt"`
+
+	// Url The link to share (https://<the environment's domain>/join/<token>). Returned only when it is made.
+	Url string `json:"url"`
+}
+
+// ShareLinkPreview defines model for ShareLinkPreview.
+type ShareLinkPreview struct {
+	// AlreadyMember The signed-in User is already a Member, so joining just opens the List.
+	AlreadyMember bool               `json:"alreadyMember"`
+	ListId        openapi_types.UUID `json:"listId"`
+	ListName      string             `json:"listName"`
+	Owner         UserRef            `json:"owner"`
+
+	// State Whether the link works, or why not: the Owner turned it off (revoked), made a newer one (replaced), or it is more than 7 days old (expired). A Member can open the List whatever it says.
+	State ShareLinkPreviewState `json:"state"`
+}
+
+// ShareLinkPreviewState Whether the link works, or why not: the Owner turned it off (revoked), made a newer one (replaced), or it is more than 7 days old (expired). A Member can open the List whatever it says.
+type ShareLinkPreviewState string
+
+// ShareLinkState defines model for ShareLinkState.
+type ShareLinkState struct {
+	// Active Whether the List has a Share link that works now.
+	Active bool `json:"active"`
+
+	// ExpiresAt Present when active is true.
+	ExpiresAt *time.Time `json:"expiresAt,omitempty"`
+}
+
+// ShareLinkToken defines model for ShareLinkToken.
+type ShareLinkToken struct {
+	// Token The token from the link's path, after /join/.
+	Token string `json:"token"`
+}
+
+// Tombstone defines model for Tombstone.
+type Tombstone struct {
+	Id openapi_types.UUID `json:"id"`
+
+	// ListId Present when type is item.
+	ListId *openapi_types.UUID `json:"listId,omitempty"`
+
+	// Reason Present when type is list: why the User can no longer see the List (deleted by the User as Owner, deleted by the List's Owner for an Editor, removed by the Owner, or left by the User).
+	Reason *TombstoneReason `json:"reason,omitempty"`
+
+	// Type list means the User can no longer see the List; drop it and all its Items.
+	Type TombstoneType `json:"type"`
+}
+
+// TombstoneReason Present when type is list: why the User can no longer see the List (deleted by the User as Owner, deleted by the List's Owner for an Editor, removed by the Owner, or left by the User).
+type TombstoneReason string
+
+// TombstoneType list means the User can no longer see the List; drop it and all its Items.
+type TombstoneType string
+
+// User defines model for User.
+type User struct {
+	// DisplayName The name other Members see.
+	DisplayName string `json:"displayName"`
+
+	// DisplayNameConfirmed False until the User has set or confirmed their display name.
+	DisplayNameConfirmed bool   `json:"displayNameConfirmed"`
+	Email                string `json:"email"`
+
+	// Id Internal User ID.
+	Id openapi_types.UUID `json:"id"`
+}
+
+// UserRef defines model for UserRef.
+type UserRef struct {
+	DisplayName string `json:"displayName"`
+
+	// FormerMember True when this User is no longer an active Member of the List; displayName is empty.
+	FormerMember *bool              `json:"formerMember,omitempty"`
+	Id           openapi_types.UUID `json:"id"`
+}
+
+// UserUpdate defines model for UserUpdate.
+type UserUpdate struct {
+	// DisplayName Trimmed; must contain at least one visible character.
+	DisplayName string `json:"displayName"`
+}
+
+// ListId defines model for ListId.
+type ListId = openapi_types.UUID
+
+// UserId defines model for UserId.
+type UserId = openapi_types.UUID
+
+// BadRequest defines model for BadRequest.
+type BadRequest = ApiError
+
+// Conflict defines model for Conflict.
+type Conflict = ApiError
+
+// Forbidden defines model for Forbidden.
+type Forbidden = ApiError
+
+// InternalError defines model for InternalError.
+type InternalError = ApiError
+
+// NotFound defines model for NotFound.
+type NotFound = ApiError
+
+// RateLimited defines model for RateLimited.
+type RateLimited = ApiError
+
+// Unauthenticated defines model for Unauthenticated.
+type Unauthenticated = ApiError
+
+// PullChangesParams defines parameters for PullChanges.
+type PullChangesParams struct {
+	// Cursor Opaque cursor from a previous pull.
+	Cursor *string `form:"cursor,omitempty" json:"cursor,omitempty"`
+	Limit  *int    `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// CreateListJSONRequestBody defines body for CreateList for application/json ContentType.
+type CreateListJSONRequestBody = ListCreate
+
+// RenameListJSONRequestBody defines body for RenameList for application/json ContentType.
+type RenameListJSONRequestBody = ListRename
+
+// UpdateMeJSONRequestBody defines body for UpdateMe for application/json ContentType.
+type UpdateMeJSONRequestBody = UserUpdate
+
+// JoinShareLinkJSONRequestBody defines body for JoinShareLink for application/json ContentType.
+type JoinShareLinkJSONRequestBody = ShareLinkToken
+
+// LookupShareLinkJSONRequestBody defines body for LookupShareLink for application/json ContentType.
+type LookupShareLinkJSONRequestBody = ShareLinkToken
+
+// PushMutationsJSONRequestBody defines body for PushMutations for application/json ContentType.
+type PushMutationsJSONRequestBody = PushRequest
+
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
+	// ListDeletedLists Lists the signed-in User deleted and can still restore
+	// (GET /api/deleted-lists)
+	ListDeletedLists(w http.ResponseWriter, r *http.Request)
+	// ListLists The Lists the signed-in User is a Member of
+	// (GET /api/lists)
+	ListLists(w http.ResponseWriter, r *http.Request)
+	// CreateList Create a List owned by the signed-in User
+	// (POST /api/lists)
+	CreateList(w http.ResponseWriter, r *http.Request)
+	// DeleteList Delete a List (Owner only)
+	// (DELETE /api/lists/{listId})
+	DeleteList(w http.ResponseWriter, r *http.Request, listId ListId)
+	// RenameList Rename a List (Owner only)
+	// (PATCH /api/lists/{listId})
+	RenameList(w http.ResponseWriter, r *http.Request, listId ListId)
+	// LeaveList Leave a List (Editor only)
+	// (POST /api/lists/{listId}/leave)
+	LeaveList(w http.ResponseWriter, r *http.Request, listId ListId)
+	// ListMembers Members of a List
+	// (GET /api/lists/{listId}/members)
+	ListMembers(w http.ResponseWriter, r *http.Request, listId ListId)
+	// RemoveMember Remove an Editor from a List (Owner only)
+	// (DELETE /api/lists/{listId}/members/{userId})
+	RemoveMember(w http.ResponseWriter, r *http.Request, listId ListId, userId UserId)
+	// RestoreList Restore a deleted List (Owner only, within 30 days)
+	// (POST /api/lists/{listId}/restore)
+	RestoreList(w http.ResponseWriter, r *http.Request, listId ListId)
+	// RevokeShareLink Turn off the List's Share link (Owner only)
+	// (DELETE /api/lists/{listId}/share-link)
+	RevokeShareLink(w http.ResponseWriter, r *http.Request, listId ListId)
+	// GetShareLink Whether the List has an active Share link, and until when (Owner only)
+	// (GET /api/lists/{listId}/share-link)
+	GetShareLink(w http.ResponseWriter, r *http.Request, listId ListId)
+	// CreateShareLink Make a new Share link for the List (Owner only)
+	// (POST /api/lists/{listId}/share-link)
+	CreateShareLink(w http.ResponseWriter, r *http.Request, listId ListId)
+	// DeleteMe Delete the signed-in User and their owned Lists
+	// (DELETE /api/me)
+	DeleteMe(w http.ResponseWriter, r *http.Request)
+	// GetMe The signed-in User
+	// (GET /api/me)
+	GetMe(w http.ResponseWriter, r *http.Request)
+	// UpdateMe Set the signed-in User's display name
+	// (PATCH /api/me)
+	UpdateMe(w http.ResponseWriter, r *http.Request)
+	// JoinShareLink Join the List a Share link is for, as an Editor
+	// (POST /api/share-links/join)
+	JoinShareLink(w http.ResponseWriter, r *http.Request)
+	// LookupShareLink The List a Share link's token is for, for its landing screen
+	// (POST /api/share-links/lookup)
+	LookupShareLink(w http.ResponseWriter, r *http.Request)
+	// PullChanges Changes since a cursor, for Lists the signed-in User is a Member of
+	// (GET /api/sync/pull)
+	PullChanges(w http.ResponseWriter, r *http.Request, params PullChangesParams)
+	// PushMutations Apply a batch of the device's outbox mutations
+	// (POST /api/sync/push)
+	PushMutations(w http.ResponseWriter, r *http.Request)
 	// GetHealth Liveness and database readiness
 	// (GET /health)
 	GetHealth(w http.ResponseWriter, r *http.Request)
@@ -83,6 +804,421 @@ type ServerInterfaceWrapper struct {
 }
 
 type MiddlewareFunc func(http.Handler) http.Handler
+
+// ListDeletedLists operation middleware
+func (siw *ServerInterfaceWrapper) ListDeletedLists(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListDeletedLists(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListLists operation middleware
+func (siw *ServerInterfaceWrapper) ListLists(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListLists(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateList operation middleware
+func (siw *ServerInterfaceWrapper) CreateList(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateList(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteList operation middleware
+func (siw *ServerInterfaceWrapper) DeleteList(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "listId" -------------
+	var listId ListId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "listId", r.PathValue("listId"), &listId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "listId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteList(w, r, listId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RenameList operation middleware
+func (siw *ServerInterfaceWrapper) RenameList(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "listId" -------------
+	var listId ListId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "listId", r.PathValue("listId"), &listId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "listId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RenameList(w, r, listId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// LeaveList operation middleware
+func (siw *ServerInterfaceWrapper) LeaveList(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "listId" -------------
+	var listId ListId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "listId", r.PathValue("listId"), &listId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "listId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.LeaveList(w, r, listId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListMembers operation middleware
+func (siw *ServerInterfaceWrapper) ListMembers(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "listId" -------------
+	var listId ListId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "listId", r.PathValue("listId"), &listId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "listId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListMembers(w, r, listId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RemoveMember operation middleware
+func (siw *ServerInterfaceWrapper) RemoveMember(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "listId" -------------
+	var listId ListId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "listId", r.PathValue("listId"), &listId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "listId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "userId" -------------
+	var userId UserId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "userId", r.PathValue("userId"), &userId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "userId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RemoveMember(w, r, listId, userId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RestoreList operation middleware
+func (siw *ServerInterfaceWrapper) RestoreList(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "listId" -------------
+	var listId ListId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "listId", r.PathValue("listId"), &listId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "listId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RestoreList(w, r, listId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RevokeShareLink operation middleware
+func (siw *ServerInterfaceWrapper) RevokeShareLink(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "listId" -------------
+	var listId ListId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "listId", r.PathValue("listId"), &listId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "listId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RevokeShareLink(w, r, listId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetShareLink operation middleware
+func (siw *ServerInterfaceWrapper) GetShareLink(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "listId" -------------
+	var listId ListId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "listId", r.PathValue("listId"), &listId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "listId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetShareLink(w, r, listId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateShareLink operation middleware
+func (siw *ServerInterfaceWrapper) CreateShareLink(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "listId" -------------
+	var listId ListId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "listId", r.PathValue("listId"), &listId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "listId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateShareLink(w, r, listId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteMe operation middleware
+func (siw *ServerInterfaceWrapper) DeleteMe(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteMe(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetMe operation middleware
+func (siw *ServerInterfaceWrapper) GetMe(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetMe(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdateMe operation middleware
+func (siw *ServerInterfaceWrapper) UpdateMe(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateMe(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// JoinShareLink operation middleware
+func (siw *ServerInterfaceWrapper) JoinShareLink(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.JoinShareLink(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// LookupShareLink operation middleware
+func (siw *ServerInterfaceWrapper) LookupShareLink(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.LookupShareLink(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PullChanges operation middleware
+func (siw *ServerInterfaceWrapper) PullChanges(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params PullChangesParams
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PullChanges(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PushMutations operation middleware
+func (siw *ServerInterfaceWrapper) PushMutations(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PushMutations(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
 
 // GetHealth operation middleware
 func (siw *ServerInterfaceWrapper) GetHealth(w http.ResponseWriter, r *http.Request) {
@@ -219,8 +1355,1793 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	}
 
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/health", wrapper.GetHealth)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/me", wrapper.DeleteMe)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/me", wrapper.GetMe)
+	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/api/me", wrapper.UpdateMe)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/lists", wrapper.ListLists)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/lists", wrapper.CreateList)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/lists/{listId}", wrapper.DeleteList)
+	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/api/lists/{listId}", wrapper.RenameList)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/lists/{listId}/restore", wrapper.RestoreList)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/lists/{listId}/members", wrapper.ListMembers)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/lists/{listId}/members/{userId}", wrapper.RemoveMember)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/lists/{listId}/leave", wrapper.LeaveList)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/lists/{listId}/share-link", wrapper.RevokeShareLink)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/lists/{listId}/share-link", wrapper.GetShareLink)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/lists/{listId}/share-link", wrapper.CreateShareLink)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/share-links/lookup", wrapper.LookupShareLink)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/share-links/join", wrapper.JoinShareLink)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/deleted-lists", wrapper.ListDeletedLists)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/sync/push", wrapper.PushMutations)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/sync/pull", wrapper.PullChanges)
 
 	return m
+}
+
+type BadRequestJSONResponse ApiError
+
+type ConflictJSONResponse ApiError
+
+type ForbiddenJSONResponse ApiError
+
+type InternalErrorJSONResponse ApiError
+
+type NotFoundJSONResponse ApiError
+
+type RateLimitedResponseHeaders struct {
+	RetryAfter *int
+}
+type RateLimitedJSONResponse struct {
+	Body ApiError
+
+	Headers RateLimitedResponseHeaders
+}
+
+type UnauthenticatedJSONResponse ApiError
+
+type ListDeletedListsRequestObject struct {
+}
+
+type ListDeletedListsResponseObject interface {
+	VisitListDeletedListsResponse(w http.ResponseWriter) error
+}
+
+type ListDeletedLists200JSONResponse DeletedLists
+
+func (response ListDeletedLists200JSONResponse) VisitListDeletedListsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListDeletedLists401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response ListDeletedLists401JSONResponse) VisitListDeletedListsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthenticatedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListDeletedLists429JSONResponse struct{ RateLimitedJSONResponse }
+
+func (response ListDeletedLists429JSONResponse) VisitListDeletedListsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.RetryAfter != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", *response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Retry-After: %w", err)
+			}
+			w.Header().Set("Retry-After", v)
+		}
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListListsRequestObject struct {
+}
+
+type ListListsResponseObject interface {
+	VisitListListsResponse(w http.ResponseWriter) error
+}
+
+type ListLists200JSONResponse ListSummaries
+
+func (response ListLists200JSONResponse) VisitListListsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListLists401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response ListLists401JSONResponse) VisitListListsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthenticatedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListLists429JSONResponse struct{ RateLimitedJSONResponse }
+
+func (response ListLists429JSONResponse) VisitListListsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.RetryAfter != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", *response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Retry-After: %w", err)
+			}
+			w.Header().Set("Retry-After", v)
+		}
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateListRequestObject struct {
+	Body *CreateListJSONRequestBody
+}
+
+type CreateListResponseObject interface {
+	VisitCreateListResponse(w http.ResponseWriter) error
+}
+
+type CreateList200JSONResponse ListSummary
+
+func (response CreateList200JSONResponse) VisitCreateListResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateList201JSONResponse ListSummary
+
+func (response CreateList201JSONResponse) VisitCreateListResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateList400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response CreateList400JSONResponse) VisitCreateListResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateList401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response CreateList401JSONResponse) VisitCreateListResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthenticatedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateList409JSONResponse struct{ ConflictJSONResponse }
+
+func (response CreateList409JSONResponse) VisitCreateListResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ConflictJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateList429JSONResponse struct{ RateLimitedJSONResponse }
+
+func (response CreateList429JSONResponse) VisitCreateListResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.RetryAfter != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", *response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Retry-After: %w", err)
+			}
+			w.Header().Set("Retry-After", v)
+		}
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteListRequestObject struct {
+	ListId ListId `json:"listId"`
+}
+
+type DeleteListResponseObject interface {
+	VisitDeleteListResponse(w http.ResponseWriter) error
+}
+
+type DeleteList200JSONResponse DeletedList
+
+func (response DeleteList200JSONResponse) VisitDeleteListResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteList400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response DeleteList400JSONResponse) VisitDeleteListResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteList401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response DeleteList401JSONResponse) VisitDeleteListResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthenticatedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteList403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response DeleteList403JSONResponse) VisitDeleteListResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteList404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response DeleteList404JSONResponse) VisitDeleteListResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteList429JSONResponse struct{ RateLimitedJSONResponse }
+
+func (response DeleteList429JSONResponse) VisitDeleteListResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.RetryAfter != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", *response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Retry-After: %w", err)
+			}
+			w.Header().Set("Retry-After", v)
+		}
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RenameListRequestObject struct {
+	ListId ListId `json:"listId"`
+	Body   *RenameListJSONRequestBody
+}
+
+type RenameListResponseObject interface {
+	VisitRenameListResponse(w http.ResponseWriter) error
+}
+
+type RenameList200JSONResponse ListSummary
+
+func (response RenameList200JSONResponse) VisitRenameListResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RenameList400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response RenameList400JSONResponse) VisitRenameListResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RenameList401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response RenameList401JSONResponse) VisitRenameListResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthenticatedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RenameList403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response RenameList403JSONResponse) VisitRenameListResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RenameList404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response RenameList404JSONResponse) VisitRenameListResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RenameList409JSONResponse struct{ ConflictJSONResponse }
+
+func (response RenameList409JSONResponse) VisitRenameListResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ConflictJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RenameList429JSONResponse struct{ RateLimitedJSONResponse }
+
+func (response RenameList429JSONResponse) VisitRenameListResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.RetryAfter != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", *response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Retry-After: %w", err)
+			}
+			w.Header().Set("Retry-After", v)
+		}
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type LeaveListRequestObject struct {
+	ListId ListId `json:"listId"`
+}
+
+type LeaveListResponseObject interface {
+	VisitLeaveListResponse(w http.ResponseWriter) error
+}
+
+type LeaveList204Response struct {
+}
+
+func (response LeaveList204Response) VisitLeaveListResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type LeaveList400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response LeaveList400JSONResponse) VisitLeaveListResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type LeaveList401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response LeaveList401JSONResponse) VisitLeaveListResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthenticatedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type LeaveList404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response LeaveList404JSONResponse) VisitLeaveListResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type LeaveList409JSONResponse struct{ ConflictJSONResponse }
+
+func (response LeaveList409JSONResponse) VisitLeaveListResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ConflictJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type LeaveList429JSONResponse struct{ RateLimitedJSONResponse }
+
+func (response LeaveList429JSONResponse) VisitLeaveListResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.RetryAfter != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", *response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Retry-After: %w", err)
+			}
+			w.Header().Set("Retry-After", v)
+		}
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListMembersRequestObject struct {
+	ListId ListId `json:"listId"`
+}
+
+type ListMembersResponseObject interface {
+	VisitListMembersResponse(w http.ResponseWriter) error
+}
+
+type ListMembers200JSONResponse ListMembersResponse
+
+func (response ListMembers200JSONResponse) VisitListMembersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListMembers400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response ListMembers400JSONResponse) VisitListMembersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListMembers401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response ListMembers401JSONResponse) VisitListMembersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthenticatedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListMembers404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response ListMembers404JSONResponse) VisitListMembersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListMembers409JSONResponse struct{ ConflictJSONResponse }
+
+func (response ListMembers409JSONResponse) VisitListMembersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ConflictJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListMembers429JSONResponse struct{ RateLimitedJSONResponse }
+
+func (response ListMembers429JSONResponse) VisitListMembersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.RetryAfter != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", *response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Retry-After: %w", err)
+			}
+			w.Header().Set("Retry-After", v)
+		}
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemoveMemberRequestObject struct {
+	ListId ListId `json:"listId"`
+	UserId UserId `json:"userId"`
+}
+
+type RemoveMemberResponseObject interface {
+	VisitRemoveMemberResponse(w http.ResponseWriter) error
+}
+
+type RemoveMember204Response struct {
+}
+
+func (response RemoveMember204Response) VisitRemoveMemberResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type RemoveMember400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response RemoveMember400JSONResponse) VisitRemoveMemberResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemoveMember401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response RemoveMember401JSONResponse) VisitRemoveMemberResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthenticatedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemoveMember403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response RemoveMember403JSONResponse) VisitRemoveMemberResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemoveMember404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response RemoveMember404JSONResponse) VisitRemoveMemberResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemoveMember409JSONResponse struct{ ConflictJSONResponse }
+
+func (response RemoveMember409JSONResponse) VisitRemoveMemberResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ConflictJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemoveMember429JSONResponse struct{ RateLimitedJSONResponse }
+
+func (response RemoveMember429JSONResponse) VisitRemoveMemberResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.RetryAfter != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", *response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Retry-After: %w", err)
+			}
+			w.Header().Set("Retry-After", v)
+		}
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RestoreListRequestObject struct {
+	ListId ListId `json:"listId"`
+}
+
+type RestoreListResponseObject interface {
+	VisitRestoreListResponse(w http.ResponseWriter) error
+}
+
+type RestoreList200JSONResponse ListSummary
+
+func (response RestoreList200JSONResponse) VisitRestoreListResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RestoreList400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response RestoreList400JSONResponse) VisitRestoreListResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RestoreList401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response RestoreList401JSONResponse) VisitRestoreListResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthenticatedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RestoreList403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response RestoreList403JSONResponse) VisitRestoreListResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RestoreList404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response RestoreList404JSONResponse) VisitRestoreListResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RestoreList409JSONResponse struct{ ConflictJSONResponse }
+
+func (response RestoreList409JSONResponse) VisitRestoreListResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ConflictJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RestoreList429JSONResponse struct{ RateLimitedJSONResponse }
+
+func (response RestoreList429JSONResponse) VisitRestoreListResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.RetryAfter != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", *response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Retry-After: %w", err)
+			}
+			w.Header().Set("Retry-After", v)
+		}
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RevokeShareLinkRequestObject struct {
+	ListId ListId `json:"listId"`
+}
+
+type RevokeShareLinkResponseObject interface {
+	VisitRevokeShareLinkResponse(w http.ResponseWriter) error
+}
+
+type RevokeShareLink200JSONResponse ShareLinkState
+
+func (response RevokeShareLink200JSONResponse) VisitRevokeShareLinkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RevokeShareLink400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response RevokeShareLink400JSONResponse) VisitRevokeShareLinkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RevokeShareLink401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response RevokeShareLink401JSONResponse) VisitRevokeShareLinkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthenticatedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RevokeShareLink403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response RevokeShareLink403JSONResponse) VisitRevokeShareLinkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RevokeShareLink404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response RevokeShareLink404JSONResponse) VisitRevokeShareLinkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RevokeShareLink409JSONResponse struct{ ConflictJSONResponse }
+
+func (response RevokeShareLink409JSONResponse) VisitRevokeShareLinkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ConflictJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RevokeShareLink429JSONResponse struct{ RateLimitedJSONResponse }
+
+func (response RevokeShareLink429JSONResponse) VisitRevokeShareLinkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.RetryAfter != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", *response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Retry-After: %w", err)
+			}
+			w.Header().Set("Retry-After", v)
+		}
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetShareLinkRequestObject struct {
+	ListId ListId `json:"listId"`
+}
+
+type GetShareLinkResponseObject interface {
+	VisitGetShareLinkResponse(w http.ResponseWriter) error
+}
+
+type GetShareLink200JSONResponse ShareLinkState
+
+func (response GetShareLink200JSONResponse) VisitGetShareLinkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetShareLink400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response GetShareLink400JSONResponse) VisitGetShareLinkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetShareLink401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response GetShareLink401JSONResponse) VisitGetShareLinkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthenticatedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetShareLink403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response GetShareLink403JSONResponse) VisitGetShareLinkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetShareLink404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response GetShareLink404JSONResponse) VisitGetShareLinkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetShareLink409JSONResponse struct{ ConflictJSONResponse }
+
+func (response GetShareLink409JSONResponse) VisitGetShareLinkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ConflictJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetShareLink429JSONResponse struct{ RateLimitedJSONResponse }
+
+func (response GetShareLink429JSONResponse) VisitGetShareLinkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.RetryAfter != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", *response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Retry-After: %w", err)
+			}
+			w.Header().Set("Retry-After", v)
+		}
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateShareLinkRequestObject struct {
+	ListId ListId `json:"listId"`
+}
+
+type CreateShareLinkResponseObject interface {
+	VisitCreateShareLinkResponse(w http.ResponseWriter) error
+}
+
+type CreateShareLink201JSONResponse ShareLink
+
+func (response CreateShareLink201JSONResponse) VisitCreateShareLinkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateShareLink400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response CreateShareLink400JSONResponse) VisitCreateShareLinkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateShareLink401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response CreateShareLink401JSONResponse) VisitCreateShareLinkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthenticatedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateShareLink403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response CreateShareLink403JSONResponse) VisitCreateShareLinkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateShareLink404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response CreateShareLink404JSONResponse) VisitCreateShareLinkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateShareLink409JSONResponse struct{ ConflictJSONResponse }
+
+func (response CreateShareLink409JSONResponse) VisitCreateShareLinkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ConflictJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateShareLink429JSONResponse struct{ RateLimitedJSONResponse }
+
+func (response CreateShareLink429JSONResponse) VisitCreateShareLinkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.RetryAfter != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", *response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Retry-After: %w", err)
+			}
+			w.Header().Set("Retry-After", v)
+		}
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteMeRequestObject struct {
+}
+
+type DeleteMeResponseObject interface {
+	VisitDeleteMeResponse(w http.ResponseWriter) error
+}
+
+type DeleteMe204Response struct {
+}
+
+func (response DeleteMe204Response) VisitDeleteMeResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeleteMe401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response DeleteMe401JSONResponse) VisitDeleteMeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthenticatedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteMe429JSONResponse struct{ RateLimitedJSONResponse }
+
+func (response DeleteMe429JSONResponse) VisitDeleteMeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.RetryAfter != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", *response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Retry-After: %w", err)
+			}
+			w.Header().Set("Retry-After", v)
+		}
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteMe500JSONResponse struct{ InternalErrorJSONResponse }
+
+func (response DeleteMe500JSONResponse) VisitDeleteMeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetMeRequestObject struct {
+}
+
+type GetMeResponseObject interface {
+	VisitGetMeResponse(w http.ResponseWriter) error
+}
+
+type GetMe200JSONResponse User
+
+func (response GetMe200JSONResponse) VisitGetMeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetMe401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response GetMe401JSONResponse) VisitGetMeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthenticatedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetMe429JSONResponse struct{ RateLimitedJSONResponse }
+
+func (response GetMe429JSONResponse) VisitGetMeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.RetryAfter != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", *response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Retry-After: %w", err)
+			}
+			w.Header().Set("Retry-After", v)
+		}
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateMeRequestObject struct {
+	Body *UpdateMeJSONRequestBody
+}
+
+type UpdateMeResponseObject interface {
+	VisitUpdateMeResponse(w http.ResponseWriter) error
+}
+
+type UpdateMe200JSONResponse User
+
+func (response UpdateMe200JSONResponse) VisitUpdateMeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateMe400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response UpdateMe400JSONResponse) VisitUpdateMeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateMe401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response UpdateMe401JSONResponse) VisitUpdateMeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthenticatedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateMe429JSONResponse struct{ RateLimitedJSONResponse }
+
+func (response UpdateMe429JSONResponse) VisitUpdateMeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.RetryAfter != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", *response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Retry-After: %w", err)
+			}
+			w.Header().Set("Retry-After", v)
+		}
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type JoinShareLinkRequestObject struct {
+	Body *JoinShareLinkJSONRequestBody
+}
+
+type JoinShareLinkResponseObject interface {
+	VisitJoinShareLinkResponse(w http.ResponseWriter) error
+}
+
+type JoinShareLink200JSONResponse ListSummary
+
+func (response JoinShareLink200JSONResponse) VisitJoinShareLinkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type JoinShareLink400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response JoinShareLink400JSONResponse) VisitJoinShareLinkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type JoinShareLink401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response JoinShareLink401JSONResponse) VisitJoinShareLinkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthenticatedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type JoinShareLink404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response JoinShareLink404JSONResponse) VisitJoinShareLinkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type JoinShareLink409JSONResponse struct{ ConflictJSONResponse }
+
+func (response JoinShareLink409JSONResponse) VisitJoinShareLinkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ConflictJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type JoinShareLink429JSONResponse struct{ RateLimitedJSONResponse }
+
+func (response JoinShareLink429JSONResponse) VisitJoinShareLinkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.RetryAfter != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", *response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Retry-After: %w", err)
+			}
+			w.Header().Set("Retry-After", v)
+		}
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type LookupShareLinkRequestObject struct {
+	Body *LookupShareLinkJSONRequestBody
+}
+
+type LookupShareLinkResponseObject interface {
+	VisitLookupShareLinkResponse(w http.ResponseWriter) error
+}
+
+type LookupShareLink200JSONResponse ShareLinkPreview
+
+func (response LookupShareLink200JSONResponse) VisitLookupShareLinkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type LookupShareLink400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response LookupShareLink400JSONResponse) VisitLookupShareLinkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type LookupShareLink401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response LookupShareLink401JSONResponse) VisitLookupShareLinkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthenticatedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type LookupShareLink404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response LookupShareLink404JSONResponse) VisitLookupShareLinkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type LookupShareLink409JSONResponse struct{ ConflictJSONResponse }
+
+func (response LookupShareLink409JSONResponse) VisitLookupShareLinkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ConflictJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type LookupShareLink429JSONResponse struct{ RateLimitedJSONResponse }
+
+func (response LookupShareLink429JSONResponse) VisitLookupShareLinkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.RetryAfter != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", *response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Retry-After: %w", err)
+			}
+			w.Header().Set("Retry-After", v)
+		}
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PullChangesRequestObject struct {
+	Params PullChangesParams
+}
+
+type PullChangesResponseObject interface {
+	VisitPullChangesResponse(w http.ResponseWriter) error
+}
+
+type PullChanges200JSONResponse PullResponse
+
+func (response PullChanges200JSONResponse) VisitPullChangesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PullChanges400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response PullChanges400JSONResponse) VisitPullChangesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PullChanges401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response PullChanges401JSONResponse) VisitPullChangesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthenticatedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PullChanges429JSONResponse struct{ RateLimitedJSONResponse }
+
+func (response PullChanges429JSONResponse) VisitPullChangesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.RetryAfter != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", *response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Retry-After: %w", err)
+			}
+			w.Header().Set("Retry-After", v)
+		}
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PushMutationsRequestObject struct {
+	Body *PushMutationsJSONRequestBody
+}
+
+type PushMutationsResponseObject interface {
+	VisitPushMutationsResponse(w http.ResponseWriter) error
+}
+
+type PushMutations200JSONResponse PushResponse
+
+func (response PushMutations200JSONResponse) VisitPushMutationsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PushMutations400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response PushMutations400JSONResponse) VisitPushMutationsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PushMutations401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response PushMutations401JSONResponse) VisitPushMutationsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthenticatedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PushMutations429JSONResponse struct{ RateLimitedJSONResponse }
+
+func (response PushMutations429JSONResponse) VisitPushMutationsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.RetryAfter != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", *response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Retry-After: %w", err)
+			}
+			w.Header().Set("Retry-After", v)
+		}
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
 }
 
 type GetHealthRequestObject struct {
@@ -244,6 +3165,29 @@ func (response GetHealth200JSONResponse) VisitGetHealthResponse(w http.ResponseW
 	return err
 }
 
+type GetHealth429JSONResponse struct{ RateLimitedJSONResponse }
+
+func (response GetHealth429JSONResponse) VisitGetHealthResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.RetryAfter != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", *response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Retry-After: %w", err)
+			}
+			w.Header().Set("Retry-After", v)
+		}
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetHealth503JSONResponse Health
 
 func (response GetHealth503JSONResponse) VisitGetHealthResponse(w http.ResponseWriter) error {
@@ -260,6 +3204,63 @@ func (response GetHealth503JSONResponse) VisitGetHealthResponse(w http.ResponseW
 
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
+	// ListDeletedLists Lists the signed-in User deleted and can still restore
+	// (GET /api/deleted-lists)
+	ListDeletedLists(ctx context.Context, request ListDeletedListsRequestObject) (ListDeletedListsResponseObject, error)
+	// ListLists The Lists the signed-in User is a Member of
+	// (GET /api/lists)
+	ListLists(ctx context.Context, request ListListsRequestObject) (ListListsResponseObject, error)
+	// CreateList Create a List owned by the signed-in User
+	// (POST /api/lists)
+	CreateList(ctx context.Context, request CreateListRequestObject) (CreateListResponseObject, error)
+	// DeleteList Delete a List (Owner only)
+	// (DELETE /api/lists/{listId})
+	DeleteList(ctx context.Context, request DeleteListRequestObject) (DeleteListResponseObject, error)
+	// RenameList Rename a List (Owner only)
+	// (PATCH /api/lists/{listId})
+	RenameList(ctx context.Context, request RenameListRequestObject) (RenameListResponseObject, error)
+	// LeaveList Leave a List (Editor only)
+	// (POST /api/lists/{listId}/leave)
+	LeaveList(ctx context.Context, request LeaveListRequestObject) (LeaveListResponseObject, error)
+	// ListMembers Members of a List
+	// (GET /api/lists/{listId}/members)
+	ListMembers(ctx context.Context, request ListMembersRequestObject) (ListMembersResponseObject, error)
+	// RemoveMember Remove an Editor from a List (Owner only)
+	// (DELETE /api/lists/{listId}/members/{userId})
+	RemoveMember(ctx context.Context, request RemoveMemberRequestObject) (RemoveMemberResponseObject, error)
+	// RestoreList Restore a deleted List (Owner only, within 30 days)
+	// (POST /api/lists/{listId}/restore)
+	RestoreList(ctx context.Context, request RestoreListRequestObject) (RestoreListResponseObject, error)
+	// RevokeShareLink Turn off the List's Share link (Owner only)
+	// (DELETE /api/lists/{listId}/share-link)
+	RevokeShareLink(ctx context.Context, request RevokeShareLinkRequestObject) (RevokeShareLinkResponseObject, error)
+	// GetShareLink Whether the List has an active Share link, and until when (Owner only)
+	// (GET /api/lists/{listId}/share-link)
+	GetShareLink(ctx context.Context, request GetShareLinkRequestObject) (GetShareLinkResponseObject, error)
+	// CreateShareLink Make a new Share link for the List (Owner only)
+	// (POST /api/lists/{listId}/share-link)
+	CreateShareLink(ctx context.Context, request CreateShareLinkRequestObject) (CreateShareLinkResponseObject, error)
+	// DeleteMe Delete the signed-in User and their owned Lists
+	// (DELETE /api/me)
+	DeleteMe(ctx context.Context, request DeleteMeRequestObject) (DeleteMeResponseObject, error)
+	// GetMe The signed-in User
+	// (GET /api/me)
+	GetMe(ctx context.Context, request GetMeRequestObject) (GetMeResponseObject, error)
+	// UpdateMe Set the signed-in User's display name
+	// (PATCH /api/me)
+	UpdateMe(ctx context.Context, request UpdateMeRequestObject) (UpdateMeResponseObject, error)
+	// JoinShareLink Join the List a Share link is for, as an Editor
+	// (POST /api/share-links/join)
+	JoinShareLink(ctx context.Context, request JoinShareLinkRequestObject) (JoinShareLinkResponseObject, error)
+	// LookupShareLink The List a Share link's token is for, for its landing screen
+	// (POST /api/share-links/lookup)
+	LookupShareLink(ctx context.Context, request LookupShareLinkRequestObject) (LookupShareLinkResponseObject, error)
+	// PullChanges Changes since a cursor, for Lists the signed-in User is a Member of
+	// (GET /api/sync/pull)
+	PullChanges(ctx context.Context, request PullChangesRequestObject) (PullChangesResponseObject, error)
+	// PushMutations Apply a batch of the device's outbox mutations
+	// (POST /api/sync/push)
+	PushMutations(ctx context.Context, request PushMutationsRequestObject) (PushMutationsResponseObject, error)
 	// GetHealth Liveness and database readiness
 	// (GET /health)
 	GetHealth(ctx context.Context, request GetHealthRequestObject) (GetHealthResponseObject, error)
@@ -307,6 +3308,525 @@ type strictHandler struct {
 	options     StrictHTTPServerOptions
 }
 
+// ListDeletedLists operation middleware
+func (sh *strictHandler) ListDeletedLists(w http.ResponseWriter, r *http.Request) {
+	var request ListDeletedListsRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListDeletedLists(ctx, request.(ListDeletedListsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListDeletedLists")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListDeletedListsResponseObject); ok {
+		if err := validResponse.VisitListDeletedListsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListLists operation middleware
+func (sh *strictHandler) ListLists(w http.ResponseWriter, r *http.Request) {
+	var request ListListsRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListLists(ctx, request.(ListListsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListLists")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListListsResponseObject); ok {
+		if err := validResponse.VisitListListsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateList operation middleware
+func (sh *strictHandler) CreateList(w http.ResponseWriter, r *http.Request) {
+	var request CreateListRequestObject
+
+	var body CreateListJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CreateList(ctx, request.(CreateListRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateList")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateListResponseObject); ok {
+		if err := validResponse.VisitCreateListResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeleteList operation middleware
+func (sh *strictHandler) DeleteList(w http.ResponseWriter, r *http.Request, listId ListId) {
+	var request DeleteListRequestObject
+
+	request.ListId = listId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.DeleteList(ctx, request.(DeleteListRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteList")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteListResponseObject); ok {
+		if err := validResponse.VisitDeleteListResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RenameList operation middleware
+func (sh *strictHandler) RenameList(w http.ResponseWriter, r *http.Request, listId ListId) {
+	var request RenameListRequestObject
+
+	request.ListId = listId
+
+	var body RenameListJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.RenameList(ctx, request.(RenameListRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RenameList")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RenameListResponseObject); ok {
+		if err := validResponse.VisitRenameListResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// LeaveList operation middleware
+func (sh *strictHandler) LeaveList(w http.ResponseWriter, r *http.Request, listId ListId) {
+	var request LeaveListRequestObject
+
+	request.ListId = listId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.LeaveList(ctx, request.(LeaveListRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "LeaveList")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(LeaveListResponseObject); ok {
+		if err := validResponse.VisitLeaveListResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListMembers operation middleware
+func (sh *strictHandler) ListMembers(w http.ResponseWriter, r *http.Request, listId ListId) {
+	var request ListMembersRequestObject
+
+	request.ListId = listId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListMembers(ctx, request.(ListMembersRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListMembers")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListMembersResponseObject); ok {
+		if err := validResponse.VisitListMembersResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RemoveMember operation middleware
+func (sh *strictHandler) RemoveMember(w http.ResponseWriter, r *http.Request, listId ListId, userId UserId) {
+	var request RemoveMemberRequestObject
+
+	request.ListId = listId
+	request.UserId = userId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.RemoveMember(ctx, request.(RemoveMemberRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RemoveMember")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RemoveMemberResponseObject); ok {
+		if err := validResponse.VisitRemoveMemberResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RestoreList operation middleware
+func (sh *strictHandler) RestoreList(w http.ResponseWriter, r *http.Request, listId ListId) {
+	var request RestoreListRequestObject
+
+	request.ListId = listId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.RestoreList(ctx, request.(RestoreListRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RestoreList")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RestoreListResponseObject); ok {
+		if err := validResponse.VisitRestoreListResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RevokeShareLink operation middleware
+func (sh *strictHandler) RevokeShareLink(w http.ResponseWriter, r *http.Request, listId ListId) {
+	var request RevokeShareLinkRequestObject
+
+	request.ListId = listId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.RevokeShareLink(ctx, request.(RevokeShareLinkRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RevokeShareLink")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RevokeShareLinkResponseObject); ok {
+		if err := validResponse.VisitRevokeShareLinkResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetShareLink operation middleware
+func (sh *strictHandler) GetShareLink(w http.ResponseWriter, r *http.Request, listId ListId) {
+	var request GetShareLinkRequestObject
+
+	request.ListId = listId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetShareLink(ctx, request.(GetShareLinkRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetShareLink")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetShareLinkResponseObject); ok {
+		if err := validResponse.VisitGetShareLinkResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateShareLink operation middleware
+func (sh *strictHandler) CreateShareLink(w http.ResponseWriter, r *http.Request, listId ListId) {
+	var request CreateShareLinkRequestObject
+
+	request.ListId = listId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CreateShareLink(ctx, request.(CreateShareLinkRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateShareLink")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateShareLinkResponseObject); ok {
+		if err := validResponse.VisitCreateShareLinkResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeleteMe operation middleware
+func (sh *strictHandler) DeleteMe(w http.ResponseWriter, r *http.Request) {
+	var request DeleteMeRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.DeleteMe(ctx, request.(DeleteMeRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteMe")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteMeResponseObject); ok {
+		if err := validResponse.VisitDeleteMeResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetMe operation middleware
+func (sh *strictHandler) GetMe(w http.ResponseWriter, r *http.Request) {
+	var request GetMeRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetMe(ctx, request.(GetMeRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetMe")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetMeResponseObject); ok {
+		if err := validResponse.VisitGetMeResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UpdateMe operation middleware
+func (sh *strictHandler) UpdateMe(w http.ResponseWriter, r *http.Request) {
+	var request UpdateMeRequestObject
+
+	var body UpdateMeJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.UpdateMe(ctx, request.(UpdateMeRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UpdateMe")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UpdateMeResponseObject); ok {
+		if err := validResponse.VisitUpdateMeResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// JoinShareLink operation middleware
+func (sh *strictHandler) JoinShareLink(w http.ResponseWriter, r *http.Request) {
+	var request JoinShareLinkRequestObject
+
+	var body JoinShareLinkJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.JoinShareLink(ctx, request.(JoinShareLinkRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "JoinShareLink")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(JoinShareLinkResponseObject); ok {
+		if err := validResponse.VisitJoinShareLinkResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// LookupShareLink operation middleware
+func (sh *strictHandler) LookupShareLink(w http.ResponseWriter, r *http.Request) {
+	var request LookupShareLinkRequestObject
+
+	var body LookupShareLinkJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.LookupShareLink(ctx, request.(LookupShareLinkRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "LookupShareLink")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(LookupShareLinkResponseObject); ok {
+		if err := validResponse.VisitLookupShareLinkResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PullChanges operation middleware
+func (sh *strictHandler) PullChanges(w http.ResponseWriter, r *http.Request, params PullChangesParams) {
+	var request PullChangesRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.PullChanges(ctx, request.(PullChangesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PullChanges")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PullChangesResponseObject); ok {
+		if err := validResponse.VisitPullChangesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PushMutations operation middleware
+func (sh *strictHandler) PushMutations(w http.ResponseWriter, r *http.Request) {
+	var request PushMutationsRequestObject
+
+	var body PushMutationsJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.PushMutations(ctx, request.(PushMutationsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PushMutations")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PushMutationsResponseObject); ok {
+		if err := validResponse.VisitPushMutationsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // GetHealth operation middleware
 func (sh *strictHandler) GetHealth(w http.ResponseWriter, r *http.Request) {
 	var request GetHealthRequestObject
@@ -336,13 +3856,106 @@ func (sh *strictHandler) GetHealth(w http.ResponseWriter, r *http.Request) {
 // const string: with thousands of chunks the chained `+` fold is several
 // times slower for the Go compiler than parsing a slice literal.
 var swaggerSpec = []string{
-	"vFLBjtMwEP0Va+AYJYEV0sq3FYugCMGK7m21h6kzrb0ktpkZF1VV/x056VJAnDn5yZk37+U9H8GlKadI",
-	"UQXsEcR5mnCGHwhH9RVlTplYA833AypuUKhiimUC+wAlQwND+hHhsQE9ZAILohziDk4NiKIW+X0+favz",
-	"tGMcaPgH59QA0/cSmIY6fl7QXLQvlLR5IqdwqpwQt2m2SOI4ZA0pgoV1KuzIpK1RLurNNrFRT+YtiaL5",
-	"+m59331cf/lsbu5Wrbn3ZG6R1bgxUFQTxOwoEqPSYLacJqM+iBmSKxNFbaEBDTpWJ8u+m7sVNLAnlkW9",
-	"b1+1fU0hZYqYA1i4avv2ChrIqH6OpfO/st6R1qMGjtX/agAL70nPbdRcJKcoSxev+74eLkWlOBMx5zG4",
-	"mdo9SYqXUit6ybQFCy+6S+vd8lW6s8Ic5F8BEu+DI4NxMM8NGGQyi+1D/bs3/dV/cHL7rF4iEzqPm5Hm",
-	"1yJlmpAPYOFT2FMkkT/dMuEQ6vWyVYhrQ2AfjlB4BAteNduuG5PD0SdRe91f93B6PP0cAA==",
+	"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",
+	"938DAA==",
 }
 
 // decodeSpec returns the embedded OpenAPI spec as raw JSON bytes,

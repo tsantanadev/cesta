@@ -2,10 +2,18 @@
 //
 //	cesta serve    run the HTTP API (default)
 //	cesta migrate  apply pending database migrations, then exit
+//	cesta purge    remove Lists deleted more than 30 days ago, then exit (run daily)
 //
 // Configuration comes from the environment:
 //
 //	DATABASE_URL                 Postgres URL (required)
+//	FIREBASE_PROJECT_ID          Firebase project whose ID tokens are accepted (required by serve)
+//	TRUSTED_PROXY_HOPS           proxies in front of the backend that append to X-Forwarded-For (default 0)
+//	RATE_LIMIT_PER_IP            requests allowed per client IP, as <burst>/<every> (default 120/250ms)
+//	RATE_LIMIT_PER_USER          requests allowed per User, as <burst>/<every> (default 60/500ms)
+//	MAX_LISTS_PER_USER           live Lists a User can own (default 100)
+//	MAX_ITEMS_PER_LIST           Items a List can hold (default 500)
+//	MAX_MEMBERS_PER_LIST         Members a List can have (default 20)
 //	PORT                         HTTP port (default 8080)
 //	LOG_LEVEL                    debug, info, warn or error (default info)
 //	PUBLIC_HOST                  custom domain served by Firebase Hosting; other requests get 404 (off when unset)
@@ -22,11 +30,16 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strconv"
 	"syscall"
 	"time"
 
+	"go.opentelemetry.io/otel"
+
 	"github.com/tsantanadev/cesta/backend/internal/app"
+	"github.com/tsantanadev/cesta/backend/internal/platform/auth/firebase"
 	"github.com/tsantanadev/cesta/backend/internal/platform/db"
+	"github.com/tsantanadev/cesta/backend/internal/platform/ratelimit"
 	"github.com/tsantanadev/cesta/backend/internal/platform/telemetry"
 	"github.com/tsantanadev/cesta/backend/migrations"
 )
@@ -59,8 +72,10 @@ func run(cmd string, logger *slog.Logger) error {
 		return serve(ctx, logger)
 	case "migrate":
 		return migrate(ctx, logger)
+	case "purge":
+		return purge(ctx, logger)
 	default:
-		return fmt.Errorf("unknown command %q (want serve or migrate)", cmd)
+		return fmt.Errorf("unknown command %q (want serve, migrate or purge)", cmd)
 	}
 }
 
@@ -71,6 +86,25 @@ func newLogger(w io.Writer, level string) *slog.Logger {
 	}
 	return slog.New(telemetry.LogHandler(slog.NewJSONHandler(w, &slog.HandlerOptions{Level: l}))).
 		With(slog.String("service", serviceName), slog.String("version", version))
+}
+
+// rateLimits reads RATE_LIMIT_PER_IP and RATE_LIMIT_PER_USER; an unset one
+// keeps its default.
+func rateLimits() (app.RateLimits, error) {
+	limits := app.DefaultRateLimits
+	for name, rule := range map[string]*ratelimit.Rule{
+		"RATE_LIMIT_PER_IP":   &limits.PerIP,
+		"RATE_LIMIT_PER_USER": &limits.PerUser,
+	} {
+		if v := os.Getenv(name); v != "" {
+			r, err := ratelimit.ParseRule(v)
+			if err != nil {
+				return app.RateLimits{}, fmt.Errorf("%s: %w", name, err)
+			}
+			*rule = r
+		}
+	}
+	return limits, nil
 }
 
 func databaseURL() (string, error) {
@@ -98,8 +132,52 @@ func migrate(ctx context.Context, logger *slog.Logger) error {
 	return nil
 }
 
+func purge(ctx context.Context, logger *slog.Logger) error {
+	url, err := databaseURL()
+	if err != nil {
+		return err
+	}
+	pool, err := db.Open(ctx, url)
+	if err != nil {
+		return err
+	}
+	defer pool.Close()
+	n, err := app.Purge(ctx, app.Deps{DB: pool, Logger: logger})
+	if err != nil {
+		return err
+	}
+	logger.InfoContext(ctx, "purged deleted lists", slog.Int("lists", n))
+	return nil
+}
+
 func serve(ctx context.Context, logger *slog.Logger) error {
 	url, err := databaseURL()
+	if err != nil {
+		return err
+	}
+	projectID := os.Getenv("FIREBASE_PROJECT_ID")
+	if projectID == "" {
+		return errors.New("FIREBASE_PROJECT_ID is not set")
+	}
+	hops := 0
+	if v := os.Getenv("TRUSTED_PROXY_HOPS"); v != "" {
+		if hops, err = strconv.Atoi(v); err != nil || hops < 0 {
+			return fmt.Errorf("TRUSTED_PROXY_HOPS = %q, want a non-negative integer", v)
+		}
+	}
+	limits, err := rateLimits()
+	if err != nil {
+		return err
+	}
+	maxLists, err := positiveEnv("MAX_LISTS_PER_USER")
+	if err != nil {
+		return err
+	}
+	maxItems, err := positiveEnv("MAX_ITEMS_PER_LIST")
+	if err != nil {
+		return err
+	}
+	maxMembers, err := positiveEnv("MAX_MEMBERS_PER_LIST")
 	if err != nil {
 		return err
 	}
@@ -113,23 +191,45 @@ func serve(ctx context.Context, logger *slog.Logger) error {
 	if err != nil {
 		return err
 	}
-	defer func() {
+	stopTelemetry := func() {
 		ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 		defer cancel()
 		if err := shutdownTelemetry(ctx); err != nil {
 			logger.Warn("telemetry shutdown", slog.String("error", err.Error()))
 		}
-	}()
+	}
 
 	pool, err := db.Open(ctx, url)
 	if err != nil {
+		stopTelemetry()
 		return err
 	}
 	defer pool.Close()
+	// Deferred after pool.Close so it runs before it: the final metric collection that
+	// shutdown flushes must read the pool while it is still open.
+	defer stopTelemetry()
+	if err := telemetry.ObserveDBPool(otel.GetMeterProvider(), pool); err != nil {
+		return err
+	}
 
+	handler, err := app.New(app.Deps{
+		DB:                pool,
+		Logger:            logger,
+		TokenVerifier:     firebase.NewVerifier(projectID),
+		UserDeleter:       firebase.NewDeleter(projectID),
+		TrustedProxyHops:  hops,
+		RateLimits:        limits,
+		PublicHost:        publicHost,
+		MaxListsPerUser:   maxLists,
+		MaxItemsPerList:   maxItems,
+		MaxMembersPerList: maxMembers,
+	})
+	if err != nil {
+		return err
+	}
 	srv := &http.Server{
 		Addr:              net.JoinHostPort("", port),
-		Handler:           app.New(app.Deps{DB: pool, Logger: logger, PublicHost: publicHost}),
+		Handler:           handler,
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 
@@ -147,4 +247,17 @@ func serve(ctx context.Context, logger *slog.Logger) error {
 	shutdownCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 	defer cancel()
 	return srv.Shutdown(shutdownCtx)
+}
+
+// positiveEnv returns the positive integer in environment variable name, or 0 when it is unset.
+func positiveEnv(name string) (int, error) {
+	v := os.Getenv(name)
+	if v == "" {
+		return 0, nil
+	}
+	n, err := strconv.Atoi(v)
+	if err != nil || n <= 0 {
+		return 0, fmt.Errorf("%s = %q, want a positive integer", name, v)
+	}
+	return n, nil
 }
