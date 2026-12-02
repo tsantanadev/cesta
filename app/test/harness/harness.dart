@@ -265,12 +265,13 @@ class Harness {
       },
   ];
 
-  /// The tags under Matches on Add items, in order, each as its label reads
-  /// ("2 L leite").
+  /// The tags of the List's Items to buy under Matches on Add items, in
+  /// order, each as its label reads ("2 L leite").
   List<String> matches() => _labels(AddItemsScreen.matchesOrBoughtBeforeId, _open);
 
-  /// The tags from the List's Item history on Add items, in order, each as
-  /// its label reads: under Bought before, or under Matches after the List's own.
+  /// The tags on Add items that tapping adds to the List again, in order,
+  /// each as its label reads: the Item history under Bought before, or under
+  /// Matches the List's Items In the basket and then its Item history.
   List<String> fromItemHistory() => _labels(AddItemsScreen.matchesOrBoughtBeforeId, _addAgain);
 
   /// The row of the newest Items to buy above Add items' search field, as

@@ -114,30 +114,31 @@ void main() {
     },
   );
 
-  testWidgets('a name In the basket shows as the List’s Item, not from the Item history; tapping it opens that Item', (
-    tester,
-  ) async {
-    final h = Harness(tester);
-    final ana = h.signedIn();
-    final list = h.api.addList(ana, name: 'Weekend feira');
-    h.api.addItem(list, name: 'Leite', addedBy: ana, checkedBy: ana);
-    h.api.clearCheckedNow(list, by: ana);
-    h.api.addItem(list, name: 'leite', addedBy: ana, checkedBy: ana);
-    await h.pumpApp();
-    await h.openList('Weekend feira');
-    await h.tap(find.text('Add an item'));
-    expect(h.fromItemHistory(), isEmpty); // leite is In the basket
+  testWidgets(
+    'a name In the basket shows as the List’s Item, not from the Item history; tapping it puts it back to buy',
+    (tester) async {
+      final h = Harness(tester);
+      final ana = h.signedIn();
+      final list = h.api.addList(ana, name: 'Weekend feira');
+      h.api.addItem(list, name: 'Leite', addedBy: ana, checkedBy: ana);
+      h.api.clearCheckedNow(list, by: ana);
+      h.api.addItem(list, name: 'leite', addedBy: ana, checkedBy: ana);
+      await h.pumpApp();
+      await h.openList('Weekend feira');
+      await h.tap(find.text('Add an item'));
+      expect(h.fromItemHistory(), isEmpty); // leite is In the basket
 
-    await h.search('Leite');
+      await h.search('Leite');
 
-    expect(h.matches(), ['leite']);
-    expect(h.fromItemHistory(), isEmpty);
+      expect(h.matches(), isEmpty); // not to buy
+      expect(h.fromItemHistory(), ['leite']); // the List's own, not the history's Leite
 
-    await h.tapInMatchesOrBoughtBefore('leite');
+      await h.tapInMatchesOrBoughtBefore('leite');
 
-    expect(find.text('Edit item'), findsOneWidget);
-    expect(find.text('Checked by you'), findsOneWidget);
-    expect(h.api.itemsInBasket(list), ['leite']);
-    expect(h.api.itemsToBuy(list), isEmpty);
-  });
+      expect(find.text('Edit item'), findsNothing);
+      expect(h.newestItems(), ['leite']);
+      expect(h.api.itemsToBuy(list), ['leite']);
+      expect(h.api.itemsInBasket(list), isEmpty);
+    },
+  );
 }

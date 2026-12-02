@@ -76,6 +76,14 @@ class _AddItemsScreenState extends State<AddItemsScreen> {
   /// or coming back into the row later, don't.
   final _arrived = <String>{};
 
+  /// The Items In the basket put back to buy since Add items opened, in
+  /// that order: the row counts them as the newest, like an add.
+  final _putBack = <String>[];
+
+  /// The Items being put back to buy, until the List shows them to buy
+  /// again: then they swing into the row like a new Item.
+  final _puttingBack = <String>{};
+
   /// What's wrong with the typed name, shown under the field.
   String? _nameError;
 
@@ -103,6 +111,7 @@ class _AddItemsScreenState extends State<AddItemsScreen> {
     }
     for (final item in items) {
       if (seen.add(item.id)) _arrived.add(item.id);
+      if (!item.checked && _puttingBack.remove(item.id)) _arrived.add(item.id);
     }
     if (_arrived.isNotEmpty) WidgetsBinding.instance.addPostFrameCallback((_) => _arrived.clear());
   });
@@ -110,6 +119,23 @@ class _AddItemsScreenState extends State<AddItemsScreen> {
   /// Opens [item], already on the List, instead of adding it again.
   void _openItem(ShownItem item) =>
       widget.session.asMe((me) => showOpenedItem(context, items: widget.items, item: item, me: me));
+
+  /// Puts [item], In the basket, back to buy with its details, and clears
+  /// the search for the next one.
+  void _putBackToBuy(ShownItem item) => widget.session.asMe((me) {
+    setState(() {
+      _puttingBack.add(item.id);
+      _putBack
+        ..remove(item.id)
+        ..add(item.id);
+      _search.clear();
+    });
+    unawaited(widget.items.setChecked(item, checked: false, by: me));
+  });
+
+  /// Opens [item] when it's to buy, or puts it back to buy when it's In
+  /// the basket: either way the Member doesn't add a duplicate.
+  void _offerAgain(ShownItem item) => item.checked ? _putBackToBuy(item) : _openItem(item);
 
   String get _listName => widget.lists.lists.where((l) => l.id == widget.listId).firstOrNull?.name ?? '';
 
@@ -132,12 +158,12 @@ class _AddItemsScreenState extends State<AddItemsScreen> {
     );
   }
 
-  /// The keyboard's add key: puts the typed name on the List, or opens the
-  /// Item already there by exactly that name.
+  /// The keyboard's add key: puts the typed name on the List, or offers
+  /// again the Item already there by exactly that name.
   void _addTyped() {
     final name = _search.text.trim();
     if (name.isEmpty) return;
-    if (sameName(_onList, name) case final item?) return _openItem(item);
+    if (sameName(_onList, name) case final item?) return _offerAgain(item);
     final error = itemNameError(AppLocalizations.of(context), name);
     if (error != null) return setState(() => _nameError = error);
     widget.session.asMe((me) => unawaited(_add(ItemDetails(name: name), me)));
@@ -183,11 +209,12 @@ class _AddItemsScreenState extends State<AddItemsScreen> {
 
   /// The List cut down to one row: its newest Items to buy, oldest first,
   /// so the newest is on the right; or, with none, "Nothing to buy yet" in
-  /// the same space.
+  /// the same space. Items put back to buy count as the newest.
   Widget _newestRow(AppLocalizations l10n) {
     final toBuy = [
       for (final item in _onList)
-        if (!item.checked) item,
+        if (!item.checked && !_putBack.contains(item.id)) item,
+      for (final id in _putBack) ?_onList.where((item) => item.id == id && !item.checked).firstOrNull,
     ];
     final newest = toBuy.sublist(math.max(0, toBuy.length - AddItemsScreen.newestCount));
     final scheme = Theme.of(context).colorScheme;
@@ -326,8 +353,8 @@ class _AddItemsScreenState extends State<AddItemsScreen> {
                 key: ValueKey(item.id),
                 name: item.name,
                 quantity: tagQuantity(l10n, item.quantity, item.unit),
-                semanticHint: l10n.itemOpen,
-                onTap: () => _openItem(item),
+                semanticHint: item.checked ? l10n.itemAddAgain : l10n.itemOpen,
+                onTap: () => _offerAgain(item),
               ),
             for (final item in fromHistory)
               CesItemTile(

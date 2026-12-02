@@ -225,7 +225,7 @@
   "addItemsBoughtBefore": "Bought before",
   "@addItemsBoughtBefore": {"description": "Heading on Add items, before anything is typed, over the most recent distinct names from the List's Item history."},
   "itemAddAgain": "Add",
-  "@itemAddAgain": {"description": "Screen reader hint on the tag of an Item from the List's Item history, on Add items: tapping it adds it to the List again, as last bought."},
+  "@itemAddAgain": {"description": "Screen reader hint on Add items on the tag of an Item from the List's Item history (tapping it adds it to the List again, as last bought), or under Matches of an Item In the basket (tapping it puts it back to buy)."},
   "addItemsSearch": "Search items",
   "@addItemsSearch": {"description": "Label of the search field on Add items."},
   "addItemsDone": "Done",

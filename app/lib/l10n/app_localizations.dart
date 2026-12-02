@@ -764,7 +764,7 @@ abstract class AppLocalizations {
   /// **'Bought before'**
   String get addItemsBoughtBefore;
 
-  /// Screen reader hint on the tag of an Item from the List's Item history, on Add items: tapping it adds it to the List again, as last bought.
+  /// Screen reader hint on Add items on the tag of an Item from the List's Item history (tapping it adds it to the List again, as last bought), or under Matches of an Item In the basket (tapping it puts it back to buy).
   ///
   /// In en, this message translates to:
   /// **'Add'**

@@ -68,24 +68,66 @@ void main() {
     expect(find.semantics.byLabel('Nothing to buy yet'), findsNothing);
   });
 
-  for (final (shelf, checked) in [('to buy', false), ('In the basket', true)]) {
-    testWidgets('pressing add on the exact name of an Item $shelf, in another case and accents, opens it instead', (
-      tester,
-    ) async {
-      final h = Harness(tester);
-      final ana = h.signedIn();
-      final list = h.api.addList(ana, name: 'Feira');
-      h.api.addItem(list, name: 'Pão', addedBy: ana, checkedBy: checked ? ana : null);
-      await h.pumpApp();
-      await h.openList('Feira');
-      await h.addTyped('  PAO ');
+  testWidgets('pressing add on the exact name of an Item to buy, in another case and accents, opens it instead', (
+    tester,
+  ) async {
+    final h = Harness(tester);
+    final ana = h.signedIn();
+    final list = h.api.addList(ana, name: 'Feira');
+    h.api.addItem(list, name: 'Pão', addedBy: ana);
+    await h.pumpApp();
+    await h.openList('Feira');
+    await h.addTyped('  PAO ');
 
-      expect(find.text('Edit item'), findsOneWidget);
-      expect(h.textInField('Name'), 'Pão');
-      expect(h.api.itemsToBuy(list), checked ? isEmpty : ['Pão']);
-      expect(h.api.itemsInBasket(list), checked ? ['Pão'] : isEmpty);
-    });
-  }
+    expect(find.text('Edit item'), findsOneWidget);
+    expect(h.textInField('Name'), 'Pão');
+    expect(h.api.itemsToBuy(list), ['Pão']);
+  });
+
+  testWidgets('pressing add on the exact name of an Item In the basket puts it back to buy, newest in the row', (
+    tester,
+  ) async {
+    final h = Harness(tester);
+    final ana = h.signedIn();
+    final list = h.api.addList(ana, name: 'Feira');
+    h.api.addItem(list, name: 'Pão', addedBy: ana, quantity: '2', checkedBy: ana);
+    for (final name in ['Rice', 'Beans', 'Milk']) {
+      h.api.addItem(list, name: name, addedBy: ana);
+    }
+    await h.pumpApp();
+    await h.openList('Feira');
+    await h.addTyped('  PAO ');
+
+    expect(find.text('Edit item'), findsNothing);
+    expect(h.newestItems(), ['Beans', 'Milk', '2 Pão']);
+    expect(h.searchText, isEmpty);
+    expect(h.api.itemsToBuy(list), ['Pão', 'Rice', 'Beans', 'Milk']);
+    expect(h.api.itemsInBasket(list), isEmpty);
+  });
+
+  testWidgets('tapping an Item In the basket under Matches puts it back to buy, keeping its details', (tester) async {
+    final h = Harness(tester);
+    final ana = h.signedIn();
+    final list = h.api.addList(ana, name: 'Feira');
+    h.api.addItem(list, name: 'Pãozinho', addedBy: ana, quantity: '6', checkedBy: ana);
+    h.api.addItem(list, name: 'Rice', addedBy: ana);
+    await h.pumpApp();
+    await h.openList('Feira');
+    await h.tap(find.text('Add an item'));
+    await h.search('pao');
+
+    await h.tapInMatchesOrBoughtBefore('Pãozinho');
+
+    expect(find.text('Edit item'), findsNothing);
+    expect(h.newestItems(), ['Rice', '6 Pãozinho']);
+    expect(h.searchText, isEmpty);
+    expect(h.api.itemsToBuy(list), ['Pãozinho', 'Rice']);
+    expect(h.api.itemsInBasket(list), isEmpty);
+
+    await h.tap(find.text('Done'));
+    expect(h.tags(), ['6 Pãozinho', 'Rice']);
+    expect(h.basketRows(), isEmpty);
+  });
 
   testWidgets('pressing add on part of a name on the List still adds a new Item', (tester) async {
     final h = Harness(tester);

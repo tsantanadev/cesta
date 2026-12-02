@@ -641,7 +641,8 @@ void main() {
     await h.search('PAO');
 
     expect(find.text('Correspondências'), findsOneWidget);
-    expect(h.matches(), ['Pão de forma', 'Pãozinho']);
+    expect(h.matches(), ['Pão de forma']);
+    expect(h.fromItemHistory(), ['Pãozinho']);
 
     await h.search('feijão');
 
