@@ -79,12 +79,7 @@ class _CestaAppState extends State<CestaApp> {
   void initState() {
     super.initState();
     _ownsPreferences = widget.preferences == null;
-    if (widget.preferences case final provided?) {
-      _preferences = provided;
-    } else {
-      _preferences = PreferencesController(widget.database);
-      unawaited(_preferences.restore());
-    }
+    _preferences = widget.preferences ?? PreferencesController(widget.database);
     _session = SessionController(auth: widget.auth, api: widget.api, db: widget.database)..start();
     _lists = ListsController(api: widget.api, db: widget.database, session: _session);
     _outbox = ChangeOutbox(widget.database);

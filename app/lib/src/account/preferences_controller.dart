@@ -36,70 +36,43 @@ SupportedLanguage? resolveSupportedLanguage(String? tag) {
 /// persist across restarts and survive sign-out and User deletion.
 class PreferencesController extends ChangeNotifier {
   PreferencesController(this._db, {String? initialLanguageTag, ThemeMode? initialThemeMode})
-    : _languageTag = resolveSupportedLanguage(initialLanguageTag)?.tag,
+    : _language = resolveSupportedLanguage(initialLanguageTag),
       _themeMode = initialThemeMode ?? ThemeMode.system;
 
   /// Loads stored device preferences before the first frame renders.
   static Future<PreferencesController> load(AppDatabase db) async {
     final row = await db.readDevicePreferences();
-    return PreferencesController(
-      db,
-      initialLanguageTag: row?.languageTag,
-      initialThemeMode: _parseThemeMode(row?.themeMode),
-    );
+    return PreferencesController(db, initialLanguageTag: row?.languageTag, initialThemeMode: row?.themeMode);
   }
 
-  static ThemeMode _parseThemeMode(String? raw) => switch (raw) {
-    'light' => ThemeMode.light,
-    'dark' => ThemeMode.dark,
-    _ => ThemeMode.system,
-  };
-
-  final AppDatabase? _db;
-  String? _languageTag;
+  final AppDatabase _db;
+  SupportedLanguage? _language;
   ThemeMode _themeMode;
-  bool _changed = false;
+  bool _disposed = false;
 
   /// Active language tag, or null when following the device (`Phone setting`).
-  String? get languageTag => _languageTag;
+  String? get languageTag => _language?.tag;
 
   /// Active [SupportedLanguage], or null when following the device.
-  SupportedLanguage? get selectedLanguage => resolveSupportedLanguage(_languageTag);
+  SupportedLanguage? get selectedLanguage => _language;
 
   /// Explicit [Locale] override for `MaterialApp`, or null to follow the device.
-  Locale? get locale => selectedLanguage?.locale;
+  Locale? get locale => _language?.locale;
 
   /// Active [ThemeMode] (`ThemeMode.system` means `Phone setting`).
   ThemeMode get themeMode => _themeMode;
 
-  /// Restores stored preferences asynchronously when not pre-loaded before
-  /// `runApp`, without clobbering an earlier interactive change.
-  Future<void> restore() async {
-    final db = _db;
-    if (db == null) return;
-    final row = await db.readDevicePreferences();
-    if (_changed || row == null) return;
-    final nextTag = resolveSupportedLanguage(row.languageTag)?.tag;
-    final nextTheme = _parseThemeMode(row.themeMode);
-    if (nextTag == _languageTag && nextTheme == _themeMode) return;
-    _languageTag = nextTag;
-    _themeMode = nextTheme;
-    notifyListeners();
-  }
-
   /// Updates the Language preference (`null` for `Phone setting`).
   void setLanguageTag(String? tag) {
-    _changed = true;
-    final normalized = resolveSupportedLanguage(tag)?.tag;
-    if (normalized == _languageTag) return;
-    _languageTag = normalized;
+    final next = resolveSupportedLanguage(tag);
+    if (next?.tag == _language?.tag) return;
+    _language = next;
     notifyListeners();
     _persist();
   }
 
   /// Updates the Theme preference.
   void setThemeMode(ThemeMode mode) {
-    _changed = true;
     if (mode == _themeMode) return;
     _themeMode = mode;
     notifyListeners();
@@ -107,8 +80,13 @@ class PreferencesController extends ChangeNotifier {
   }
 
   void _persist() {
-    if (_db case final db?) {
-      unawaited(db.saveDevicePreferences(languageTag: _languageTag, themeMode: _themeMode.name));
-    }
+    unawaited(_db.saveDevicePreferences(languageTag: _language?.tag, themeMode: _themeMode));
+  }
+
+  @override
+  void dispose() {
+    if (_disposed) return;
+    _disposed = true;
+    super.dispose();
   }
 }

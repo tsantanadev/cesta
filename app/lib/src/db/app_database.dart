@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:drift/drift.dart';
+import 'package:material_ui/material_ui.dart' show ThemeMode;
 
 import '../api/generated/cesta_api.dart';
 
@@ -181,10 +182,25 @@ class MadeShareLinks extends Table {
 class DevicePreferences extends Table {
   IntColumn get id => integer()();
   TextColumn get languageTag => text().nullable()();
-  TextColumn get themeMode => text().withDefault(const Constant('system'))();
+  TextColumn get themeMode => text().withDefault(const Constant('system')).map(const _ThemeModeConverter())();
 
   @override
   Set<Column> get primaryKey => {id};
+}
+
+/// Stores [ThemeMode] by name, falling back unknown values to [ThemeMode.system].
+class _ThemeModeConverter extends TypeConverter<ThemeMode, String> {
+  const _ThemeModeConverter();
+
+  @override
+  ThemeMode fromSql(String fromDb) => switch (fromDb) {
+    'light' => ThemeMode.light,
+    'dark' => ThemeMode.dark,
+    _ => ThemeMode.system,
+  };
+
+  @override
+  String toSql(ThemeMode value) => value.name;
 }
 
 /// Stores [Role] by its API wire value.
@@ -305,7 +321,7 @@ class AppDatabase extends _$AppDatabase {
   Future<DevicePreference?> readDevicePreferences() =>
       (select(devicePreferences)..where((t) => t.id.equals(1))).getSingleOrNull();
 
-  Future<void> saveDevicePreferences({required String? languageTag, required String themeMode}) =>
+  Future<void> saveDevicePreferences({required String? languageTag, required ThemeMode themeMode}) =>
       into(devicePreferences).insertOnConflictUpdate(
         DevicePreferencesCompanion.insert(
           id: const Value(1),

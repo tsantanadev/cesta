@@ -49,8 +49,8 @@ class SessionController extends ChangeNotifier {
   final _routing = _RoutingNotifier();
 
   /// Fires only when session state relevant to routing changes (status, signed-in
-  /// User identity, or display-name confirmation), so profile edits don't reset
-  /// imperative navigation stacks.
+  /// User identity, or display-name confirmation), so display-name edits on the
+  /// signed-in User don't reset imperative navigation stacks.
   Listenable get routing => _routing;
 
   SessionStatus get status => _status;

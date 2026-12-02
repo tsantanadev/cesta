@@ -3484,16 +3484,15 @@ class $DevicePreferencesTable extends DevicePreferences with TableInfo<$DevicePr
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
-  static const VerificationMeta _themeModeMeta = const VerificationMeta('themeMode');
   @override
-  late final GeneratedColumn<String> themeMode = GeneratedColumn<String>(
+  late final GeneratedColumnWithTypeConverter<ThemeMode, String> themeMode = GeneratedColumn<String>(
     'theme_mode',
     aliasedName,
     false,
     type: DriftSqlType.string,
     requiredDuringInsert: false,
     defaultValue: const Constant('system'),
-  );
+  ).withConverter<ThemeMode>($DevicePreferencesTable.$converterthemeMode);
   @override
   List<GeneratedColumn> get $columns => [id, languageTag, themeMode];
   @override
@@ -3511,9 +3510,6 @@ class $DevicePreferencesTable extends DevicePreferences with TableInfo<$DevicePr
     if (data.containsKey('language_tag')) {
       context.handle(_languageTagMeta, languageTag.isAcceptableOrUnknown(data['language_tag']!, _languageTagMeta));
     }
-    if (data.containsKey('theme_mode')) {
-      context.handle(_themeModeMeta, themeMode.isAcceptableOrUnknown(data['theme_mode']!, _themeModeMeta));
-    }
     return context;
   }
 
@@ -3525,7 +3521,9 @@ class $DevicePreferencesTable extends DevicePreferences with TableInfo<$DevicePr
     return DevicePreference(
       id: attachedDatabase.typeMapping.read(DriftSqlType.int, data['${effectivePrefix}id'])!,
       languageTag: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}language_tag']),
-      themeMode: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}theme_mode'])!,
+      themeMode: $DevicePreferencesTable.$converterthemeMode.fromSql(
+        attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}theme_mode'])!,
+      ),
     );
   }
 
@@ -3533,12 +3531,14 @@ class $DevicePreferencesTable extends DevicePreferences with TableInfo<$DevicePr
   $DevicePreferencesTable createAlias(String alias) {
     return $DevicePreferencesTable(attachedDatabase, alias);
   }
+
+  static TypeConverter<ThemeMode, String> $converterthemeMode = const _ThemeModeConverter();
 }
 
 class DevicePreference extends DataClass implements Insertable<DevicePreference> {
   final int id;
   final String? languageTag;
-  final String themeMode;
+  final ThemeMode themeMode;
   const DevicePreference({required this.id, this.languageTag, required this.themeMode});
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -3547,7 +3547,9 @@ class DevicePreference extends DataClass implements Insertable<DevicePreference>
     if (!nullToAbsent || languageTag != null) {
       map['language_tag'] = Variable<String>(languageTag);
     }
-    map['theme_mode'] = Variable<String>(themeMode);
+    {
+      map['theme_mode'] = Variable<String>($DevicePreferencesTable.$converterthemeMode.toSql(themeMode));
+    }
     return map;
   }
 
@@ -3564,7 +3566,7 @@ class DevicePreference extends DataClass implements Insertable<DevicePreference>
     return DevicePreference(
       id: serializer.fromJson<int>(json['id']),
       languageTag: serializer.fromJson<String?>(json['languageTag']),
-      themeMode: serializer.fromJson<String>(json['themeMode']),
+      themeMode: serializer.fromJson<ThemeMode>(json['themeMode']),
     );
   }
   @override
@@ -3573,11 +3575,11 @@ class DevicePreference extends DataClass implements Insertable<DevicePreference>
     return <String, dynamic>{
       'id': serializer.toJson<int>(id),
       'languageTag': serializer.toJson<String?>(languageTag),
-      'themeMode': serializer.toJson<String>(themeMode),
+      'themeMode': serializer.toJson<ThemeMode>(themeMode),
     };
   }
 
-  DevicePreference copyWith({int? id, Value<String?> languageTag = const Value.absent(), String? themeMode}) =>
+  DevicePreference copyWith({int? id, Value<String?> languageTag = const Value.absent(), ThemeMode? themeMode}) =>
       DevicePreference(
         id: id ?? this.id,
         languageTag: languageTag.present ? languageTag.value : this.languageTag,
@@ -3615,7 +3617,7 @@ class DevicePreference extends DataClass implements Insertable<DevicePreference>
 class DevicePreferencesCompanion extends UpdateCompanion<DevicePreference> {
   final Value<int> id;
   final Value<String?> languageTag;
-  final Value<String> themeMode;
+  final Value<ThemeMode> themeMode;
   const DevicePreferencesCompanion({
     this.id = const Value.absent(),
     this.languageTag = const Value.absent(),
@@ -3638,7 +3640,7 @@ class DevicePreferencesCompanion extends UpdateCompanion<DevicePreference> {
     });
   }
 
-  DevicePreferencesCompanion copyWith({Value<int>? id, Value<String?>? languageTag, Value<String>? themeMode}) {
+  DevicePreferencesCompanion copyWith({Value<int>? id, Value<String?>? languageTag, Value<ThemeMode>? themeMode}) {
     return DevicePreferencesCompanion(
       id: id ?? this.id,
       languageTag: languageTag ?? this.languageTag,
@@ -3656,7 +3658,7 @@ class DevicePreferencesCompanion extends UpdateCompanion<DevicePreference> {
       map['language_tag'] = Variable<String>(languageTag.value);
     }
     if (themeMode.present) {
-      map['theme_mode'] = Variable<String>(themeMode.value);
+      map['theme_mode'] = Variable<String>($DevicePreferencesTable.$converterthemeMode.toSql(themeMode.value));
     }
     return map;
   }
@@ -5427,12 +5429,12 @@ typedef $$MadeShareLinksTableProcessedTableManager =
 typedef $$DevicePreferencesTableCreateCompanionBuilder = DevicePreferencesCompanion Function({
   Value<int> id,
   Value<String?> languageTag,
-  Value<String> themeMode,
+  Value<ThemeMode> themeMode,
 });
 typedef $$DevicePreferencesTableUpdateCompanionBuilder = DevicePreferencesCompanion Function({
   Value<int> id,
   Value<String?> languageTag,
-  Value<String> themeMode,
+  Value<ThemeMode> themeMode,
 });
 
 class $$DevicePreferencesTableFilterComposer extends Composer<_$AppDatabase, $DevicePreferencesTable> {
@@ -5448,8 +5450,8 @@ class $$DevicePreferencesTableFilterComposer extends Composer<_$AppDatabase, $De
   ColumnFilters<String> get languageTag =>
       $composableBuilder(column: $table.languageTag, builder: (column) => ColumnFilters(column));
 
-  ColumnFilters<String> get themeMode =>
-      $composableBuilder(column: $table.themeMode, builder: (column) => ColumnFilters(column));
+  ColumnWithTypeConverterFilters<ThemeMode, ThemeMode, String> get themeMode =>
+      $composableBuilder(column: $table.themeMode, builder: (column) => ColumnWithTypeConverterFilters(column));
 }
 
 class $$DevicePreferencesTableOrderingComposer extends Composer<_$AppDatabase, $DevicePreferencesTable> {
@@ -5482,7 +5484,8 @@ class $$DevicePreferencesTableAnnotationComposer extends Composer<_$AppDatabase,
   GeneratedColumn<String> get languageTag =>
       $composableBuilder(column: $table.languageTag, builder: (column) => column);
 
-  GeneratedColumn<String> get themeMode => $composableBuilder(column: $table.themeMode, builder: (column) => column);
+  GeneratedColumnWithTypeConverter<ThemeMode, String> get themeMode =>
+      $composableBuilder(column: $table.themeMode, builder: (column) => column);
 }
 
 class $$DevicePreferencesTableTableManager
@@ -5511,12 +5514,12 @@ class $$DevicePreferencesTableTableManager
           updateCompanionCallback: ({
             Value<int> id = const Value.absent(),
             Value<String?> languageTag = const Value.absent(),
-            Value<String> themeMode = const Value.absent(),
+            Value<ThemeMode> themeMode = const Value.absent(),
           }) => DevicePreferencesCompanion(id: id, languageTag: languageTag, themeMode: themeMode),
           createCompanionCallback: ({
             Value<int> id = const Value.absent(),
             Value<String?> languageTag = const Value.absent(),
-            Value<String> themeMode = const Value.absent(),
+            Value<ThemeMode> themeMode = const Value.absent(),
           }) => DevicePreferencesCompanion.insert(id: id, languageTag: languageTag, themeMode: themeMode),
           withReferenceMapper: (p0) => p0
               .map(

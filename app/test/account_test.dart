@@ -1,11 +1,24 @@
 import 'dart:async';
 import 'dart:ui' show Tristate;
 
+import 'package:cesta/src/account/preferences_controller.dart';
 import 'package:cesta/src/app.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'harness/harness.dart';
+
+Brightness _activeBrightness(WidgetTester tester) => Theme.of(tester.element(find.byType(Scaffold))).brightness;
+
+List<String> _selectedLabels() => [
+  for (final n in find.semantics.byPredicate((n) => n.flagsCollection.isSelected == Tristate.isTrue).evaluate())
+    n.label,
+];
+
+List<String> _unselectedLabels() => [
+  for (final n in find.semantics.byPredicate((n) => n.flagsCollection.isSelected == Tristate.isFalse).evaluate())
+    n.label,
+];
 
 void main() {
   group('Account screen', () {
@@ -92,58 +105,58 @@ void main() {
   });
 
   group('Language preference', () {
-    List<String> selectedOptions() => [
-      for (final n in find.semantics.byPredicate((n) => n.flagsCollection.isSelected == Tristate.isTrue).evaluate())
-        n.label,
-    ];
+    testWidgets('defaults to Phone setting, exposes disambiguated button semantics, and switches live offline', (
+      tester,
+    ) async {
+      final h = Harness(tester)..signedIn();
+      await h.pumpApp();
+      h.goOffline();
 
-    List<String> unselectedOptions() => [
-      for (final n in find.semantics.byPredicate((n) => n.flagsCollection.isSelected == Tristate.isFalse).evaluate())
-        n.label,
-    ];
+      await h.openAccount();
+      expect(find.text('Language'), findsOneWidget);
+      expect(find.text('Phone setting'), findsNWidgets(2));
 
-    testWidgets(
-      'defaults to Phone setting, opens sheet with native names and active check, and switches live offline',
-      (tester) async {
-        final h = Harness(tester)..signedIn();
-        await h.pumpApp();
-        h.goOffline();
+      // Screen readers announce both section ("Language") and value ("Phone setting") as a button,
+      // disambiguating it from the "Phone setting" Theme swatch.
+      final languageButton = find.semantics.byLabel('Language, Phone setting');
+      expect(languageButton, findsOneWidget);
+      expect(languageButton.evaluate().single.flagsCollection.isButton, isTrue);
 
-        await h.openAccount();
-        expect(find.text('Language'), findsOneWidget);
-        expect(find.text('Phone setting'), findsAtLeastNWidgets(1));
+      // Open Language sheet: Phone setting is localized and selected; languages are in native names.
+      await h.tap(find.text('Phone setting').first);
+      final sheet = find.byType(BottomSheet);
+      expect(sheet, findsOneWidget);
+      expect(find.descendant(of: sheet, matching: find.text('Language')), findsOneWidget);
+      expect(find.descendant(of: sheet, matching: find.text('Phone setting')), findsOneWidget);
+      expect(find.descendant(of: sheet, matching: find.text('English')), findsOneWidget);
+      expect(find.descendant(of: sheet, matching: find.text('Português')), findsOneWidget);
+      expect(_selectedLabels(), ['Phone setting']);
+      expect(_unselectedLabels(), ['English', 'Português']);
 
-        // Open Language sheet: Phone setting is localized and selected; languages are in native names.
-        await h.tap(find.text('Phone setting').first);
-        final sheet = find.byType(BottomSheet);
-        expect(sheet, findsOneWidget);
-        expect(find.descendant(of: sheet, matching: find.text('Language')), findsOneWidget);
-        expect(find.descendant(of: sheet, matching: find.text('Phone setting')), findsOneWidget);
-        expect(find.descendant(of: sheet, matching: find.text('English')), findsOneWidget);
-        expect(find.descendant(of: sheet, matching: find.text('Português')), findsOneWidget);
-        expect(selectedOptions(), ['Phone setting']);
-        expect(unselectedOptions(), ['English', 'Português']);
+      // Selecting Português closes the sheet and immediately switches UI copy offline.
+      await h.tap(find.descendant(of: sheet, matching: find.text('Português')));
+      expect(sheet, findsNothing);
+      expect(find.text('Conta'), findsOneWidget);
+      expect(find.text('Idioma'), findsOneWidget);
+      expect(find.text('Português'), findsOneWidget);
+      expect(find.text('Excluídas recentemente'), findsOneWidget);
+      final portugueseButton = find.semantics.byLabel('Idioma, Português');
+      expect(portugueseButton, findsOneWidget);
+      expect(portugueseButton.evaluate().single.flagsCollection.isButton, isTrue);
 
-        // Selecting Português closes the sheet and immediately switches UI copy offline.
-        await h.tap(find.descendant(of: sheet, matching: find.text('Português')));
-        expect(sheet, findsNothing);
-        expect(find.text('Conta'), findsOneWidget);
-        expect(find.text('Idioma'), findsOneWidget);
-        expect(find.text('Português'), findsOneWidget);
-        expect(find.text('Excluídas recentemente'), findsOneWidget);
+      // Re-opening the sheet shows localized Padrão do celular, native names, and Português selected.
+      await h.tap(find.text('Português'));
+      expect(find.descendant(of: sheet, matching: find.text('Idioma')), findsOneWidget);
+      expect(find.descendant(of: sheet, matching: find.text('Padrão do celular')), findsOneWidget);
+      expect(find.descendant(of: sheet, matching: find.text('English')), findsOneWidget);
+      expect(find.descendant(of: sheet, matching: find.text('Português')), findsOneWidget);
+      expect(_selectedLabels(), ['Português']);
+      expect(_unselectedLabels(), ['Padrão do celular', 'English']);
+    });
 
-        // Re-opening the sheet shows localized Padrão do celular, native names, and Português selected.
-        await h.tap(find.text('Português'));
-        expect(find.descendant(of: sheet, matching: find.text('Idioma')), findsOneWidget);
-        expect(find.descendant(of: sheet, matching: find.text('Padrão do celular')), findsOneWidget);
-        expect(find.descendant(of: sheet, matching: find.text('English')), findsOneWidget);
-        expect(find.descendant(of: sheet, matching: find.text('Português')), findsOneWidget);
-        expect(selectedOptions(), ['Português']);
-        expect(unselectedOptions(), ['Padrão do celular', 'English']);
-      },
-    );
-
-    testWidgets('selecting Phone setting returns to following the device locale', (tester) async {
+    testWidgets('selecting Phone setting returns to following the device locale, and open sheet updates live', (
+      tester,
+    ) async {
       final h = Harness(tester)..signedIn();
       await h.pumpApp(locale: brazilianPortuguese);
 
@@ -162,22 +175,23 @@ void main() {
       await h.tap(find.descendant(of: find.byType(BottomSheet), matching: find.text('Phone setting')));
       expect(find.text('Conta'), findsOneWidget);
       expect(find.text('Padrão do celular'), findsAtLeastNWidgets(1));
+
+      // If the device locale changes while the Language sheet is open, title, close tooltip, and Phone setting update.
+      await h.tap(find.text('Padrão do celular').first);
+      final sheet = find.byType(BottomSheet);
+      expect(find.descendant(of: sheet, matching: find.text('Idioma')), findsOneWidget);
+      expect(find.descendant(of: sheet, matching: find.byTooltip('Fechar')), findsOneWidget);
+      expect(find.descendant(of: sheet, matching: find.text('Padrão do celular')), findsOneWidget);
+
+      tester.platformDispatcher.localesTestValue = [english];
+      await tester.pumpAndSettle();
+      expect(find.descendant(of: sheet, matching: find.text('Language')), findsOneWidget);
+      expect(find.descendant(of: sheet, matching: find.byTooltip('Close')), findsOneWidget);
+      expect(find.descendant(of: sheet, matching: find.text('Phone setting')), findsOneWidget);
     });
   });
 
   group('Theme preference', () {
-    Brightness activeBrightness(WidgetTester tester) => Theme.of(tester.element(find.byType(Scaffold))).brightness;
-
-    List<String> selectedSwatches() => [
-      for (final n in find.semantics.byPredicate((n) => n.flagsCollection.isSelected == Tristate.isTrue).evaluate())
-        n.label,
-    ];
-
-    List<String> unselectedSwatches() => [
-      for (final n in find.semantics.byPredicate((n) => n.flagsCollection.isSelected == Tristate.isFalse).evaluate())
-        n.label,
-    ];
-
     testWidgets('defaults to Phone setting and switches brightness live offline with selected semantics', (
       tester,
     ) async {
@@ -189,19 +203,19 @@ void main() {
       expect(find.text('Theme'), findsOneWidget);
       expect(find.text('Light'), findsOneWidget);
       expect(find.text('Dark'), findsOneWidget);
-      expect(activeBrightness(tester), Brightness.light);
-      expect(selectedSwatches(), ['Phone setting']);
-      expect(unselectedSwatches(), ['Light', 'Dark']);
+      expect(_activeBrightness(tester), Brightness.light);
+      expect(_selectedLabels(), ['Phone setting']);
+      expect(_unselectedLabels(), ['Light', 'Dark']);
 
       await h.tap(find.text('Dark'));
-      expect(activeBrightness(tester), Brightness.dark);
-      expect(selectedSwatches(), ['Dark']);
-      expect(unselectedSwatches(), ['Phone setting', 'Light']);
+      expect(_activeBrightness(tester), Brightness.dark);
+      expect(_selectedLabels(), ['Dark']);
+      expect(_unselectedLabels(), ['Phone setting', 'Light']);
 
       await h.tap(find.text('Light'));
-      expect(activeBrightness(tester), Brightness.light);
-      expect(selectedSwatches(), ['Light']);
-      expect(unselectedSwatches(), ['Phone setting', 'Dark']);
+      expect(_activeBrightness(tester), Brightness.light);
+      expect(_selectedLabels(), ['Light']);
+      expect(_unselectedLabels(), ['Phone setting', 'Dark']);
     });
 
     testWidgets('selecting Phone setting returns to following the device brightness', (tester) async {
@@ -209,23 +223,21 @@ void main() {
       await h.pumpApp(themeMode: ThemeMode.dark);
 
       await h.openAccount();
-      expect(activeBrightness(tester), Brightness.dark);
-      expect(selectedSwatches(), ['Phone setting']);
+      expect(_activeBrightness(tester), Brightness.dark);
+      expect(_selectedLabels(), ['Phone setting']);
 
       await h.tap(find.text('Light'));
-      expect(activeBrightness(tester), Brightness.light);
-      expect(selectedSwatches(), ['Light']);
+      expect(_activeBrightness(tester), Brightness.light);
+      expect(_selectedLabels(), ['Light']);
 
       // Language row is first "Phone setting", Theme swatch is last.
       await h.tap(find.text('Phone setting').last);
-      expect(activeBrightness(tester), Brightness.dark);
-      expect(selectedSwatches(), ['Phone setting']);
+      expect(_activeBrightness(tester), Brightness.dark);
+      expect(_selectedLabels(), ['Phone setting']);
     });
   });
 
   group('Preferences persistence and lifecycle', () {
-    Brightness activeBrightness(WidgetTester tester) => Theme.of(tester.element(find.byType(Scaffold))).brightness;
-
     Locale activeLocale(WidgetTester tester) => Localizations.localeOf(tester.element(find.byType(Scaffold)));
 
     Future<void> choosePortugueseAndDark(Harness h) async {
@@ -245,21 +257,15 @@ void main() {
       // Simulate restarting the app on an English, Light-mode phone: inspect the very first frame!
       await h.pumpApp(settle: false);
       expect(activeLocale(tester).languageCode, 'pt');
-      expect(activeBrightness(tester), Brightness.dark);
+      expect(_activeBrightness(tester), Brightness.dark);
 
       await tester.pumpAndSettle();
       expect(find.text('Suas listas'), findsOneWidget);
-      expect(activeBrightness(tester), Brightness.dark);
+      expect(_activeBrightness(tester), Brightness.dark);
 
       await h.openAccount(locale: brazilianPortuguese);
       expect(find.text('Português'), findsOneWidget);
-      expect(
-        [
-          for (final n in find.semantics.byPredicate((n) => n.flagsCollection.isSelected == Tristate.isTrue).evaluate())
-            n.label,
-        ],
-        ['Escuro'],
-      );
+      expect(_selectedLabels(), ['Escuro']);
     });
 
     testWidgets('preserves saved Language and Theme across sign-out', (tester) async {
@@ -269,11 +275,11 @@ void main() {
 
       await h.tap(find.text('Sair'));
       expect(find.text('Continuar com Google'), findsOneWidget);
-      expect(activeBrightness(tester), Brightness.dark);
+      expect(_activeBrightness(tester), Brightness.dark);
 
       await h.pumpApp();
       expect(find.text('Continuar com Google'), findsOneWidget);
-      expect(activeBrightness(tester), Brightness.dark);
+      expect(_activeBrightness(tester), Brightness.dark);
     });
 
     testWidgets('preserves saved Language and Theme across User deletion while wiping User data', (tester) async {
@@ -288,7 +294,7 @@ void main() {
       await h.tap(find.text('Excluir conta').last);
 
       expect(find.text('Continuar com Google'), findsOneWidget);
-      expect(activeBrightness(tester), Brightness.dark);
+      expect(_activeBrightness(tester), Brightness.dark);
       await tester.runAsync(() async {
         expect(await h.db.readSignedInUser(), isNull);
         expect(await h.db.readKnownLists(), isEmpty);
@@ -297,20 +303,22 @@ void main() {
 
       await h.pumpApp();
       expect(find.text('Continuar com Google'), findsOneWidget);
-      expect(activeBrightness(tester), Brightness.dark);
+      expect(_activeBrightness(tester), Brightness.dark);
     });
 
-    testWidgets('unknown stored locale tag gracefully falls back to Phone setting', (tester) async {
+    testWidgets('unknown stored locale tag or theme mode gracefully falls back to Phone setting', (tester) async {
       final h = Harness(tester)..signedIn();
       await h.pumpApp();
       await choosePortugueseAndDark(h);
 
-      // Simulate an older app version having saved a language tag that is no longer supported.
-      await tester.runAsync(() => h.db.customStatement("UPDATE device_preferences SET language_tag = 'fr'"));
+      // Simulate an older app version having saved values that are no longer supported.
+      await tester.runAsync(
+        () => h.db.customStatement("UPDATE device_preferences SET language_tag = 'fr', theme_mode = 'sepia'"),
+      );
 
       await h.pumpApp();
       expect(find.text('Your Lists'), findsOneWidget);
-      expect(activeBrightness(tester), Brightness.dark);
+      expect(_activeBrightness(tester), Brightness.light);
 
       await h.openAccount();
       expect(find.text('Phone setting'), findsNWidgets(2));
@@ -324,12 +332,15 @@ void main() {
       await choosePortugueseAndDark(h);
 
       await tester.pumpWidget(const SizedBox.shrink());
+      final prefs = (await tester.runAsync(() => PreferencesController.load(h.db)))!;
+      addTearDown(prefs.dispose);
       await tester.pumpWidget(
         CestaApp(
           api: h.api,
           auth: h.auth,
           database: h.db,
           network: h.api.network,
+          preferences: prefs,
           locale: english,
           themeMode: ThemeMode.light,
         ),
@@ -337,7 +348,15 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Your Lists'), findsOneWidget);
-      expect(activeBrightness(tester), Brightness.light);
+      expect(_activeBrightness(tester), Brightness.light);
+
+      // Constructing CestaApp synchronously without pre-loaded preferences defaults cleanly to Phone setting.
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpWidget(CestaApp(api: h.api, auth: h.auth, database: h.db, network: h.api.network));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Your Lists'), findsOneWidget);
+      expect(_activeBrightness(tester), Brightness.light);
     });
   });
 

@@ -270,46 +270,25 @@ class CesPreferenceSection extends StatelessWidget {
 
 /// A Branco dropdown card on Account (Figma "08 Account" 24:794, Language
 /// row): 20 dp radius, 56 dp minimum height, 16 dp SemiBold active [value],
-/// and a trailing 20 dp `caretDown` icon.
+/// and a trailing 20 dp `caretDown` icon. When [semanticsLabel] is given,
+/// screen readers announce both the section label and [value] as a button.
 class CesDropdownCard extends StatelessWidget {
-  const CesDropdownCard({super.key, required this.value, required this.onPressed});
+  const CesDropdownCard({super.key, required this.value, required this.onPressed, this.semanticsLabel});
 
   final String value;
   final VoidCallback onPressed;
+  final String? semanticsLabel;
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    return Material(
-      color: scheme.surfaceContainerLowest,
-      borderRadius: BorderRadius.circular(CestaRadii.listCard),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onPressed,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 56),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    value,
-                    style: TextStyle(
-                      fontFamily: CestaFonts.family,
-                      fontWeight: FontWeight.w600,
-                      fontSize: 16,
-                      color: scheme.onSurface,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Icon(CesIcons.caretDown, size: 20, color: scheme.onSurfaceVariant),
-              ],
-            ),
-          ),
-        ),
-      ),
+    return ActionRowSurface(
+      backgroundColor: scheme.surfaceContainerLowest,
+      borderRadius: CestaRadii.listCard,
+      label: value,
+      semanticsLabel: semanticsLabel == null ? null : '$semanticsLabel, $value',
+      trailing: Icon(CesIcons.caretDown, size: 20, color: scheme.onSurfaceVariant),
+      onTap: onPressed,
     );
   }
 }

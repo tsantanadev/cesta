@@ -58,6 +58,7 @@ class _AccountScreenState extends State<AccountScreen> {
                   CesPreferenceSection(
                     title: l10n.accountLanguage,
                     child: CesDropdownCard(
+                      semanticsLabel: l10n.accountLanguage,
                       value: languageLabel,
                       onPressed: () => unawaited(showLanguageSheet(context, preferences: widget.preferences)),
                     ),
