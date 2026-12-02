@@ -79,6 +79,13 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
+      - name: Render .well-known files
+        working-directory: hosting
+        env:
+          APP_ID: ${{ vars.APP_ID }}
+          APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
+          ANDROID_SHA256_FINGERPRINTS: ${{ vars.ANDROID_SHA256_FINGERPRINTS }}
+        run: node scripts/render-well-known.mjs --env dev
       - name: Deploy Firebase Hosting
         working-directory: hosting
         env:
@@ -166,6 +173,13 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
+      - name: Render .well-known files
+        working-directory: hosting
+        env:
+          APP_ID: ${{ vars.APP_ID }}
+          APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
+          ANDROID_SHA256_FINGERPRINTS: ${{ vars.ANDROID_SHA256_FINGERPRINTS }}
+        run: node scripts/render-well-known.mjs --env prod
       - name: Deploy Firebase Hosting
         working-directory: hosting
         env:

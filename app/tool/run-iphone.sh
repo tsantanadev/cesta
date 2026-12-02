@@ -32,8 +32,8 @@ if [[ ! -f "$signing" ]]; then
   fi
 fi
 
-if [[ ! -f ios/Runner/GoogleService-Info.plist ]]; then
-  problems+=("No Firebase config (ios/Runner/GoogleService-Info.plist). Run: infra/auth-setup.sh dev")
+if [[ ! -f ios/Runner/Firebase/dev/GoogleService-Info.plist ]]; then
+  problems+=("No Firebase config (ios/Runner/Firebase/dev/GoogleService-Info.plist). Run: infra/auth-setup.sh dev")
 fi
 
 if ! curl -fsS --max-time 3 http://localhost:8080/health >/dev/null 2>&1; then
@@ -55,4 +55,4 @@ if (( ${#problems[@]} )); then
 fi
 
 echo "Backend: http://$host:8080. On the phone, allow Local Network access when asked."
-exec flutter run -d "$device" --dart-define=API_BASE_URL="http://$host:8080" "$@"
+exec flutter run --flavor dev -d "$device" --dart-define=API_BASE_URL="http://$host:8080" "$@"

@@ -4,10 +4,23 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
-// Firebase config comes from google-services.json, which infra/auth-setup.sh writes
-// from Terraform's output. Without it the app still builds, but Firebase (sign-in)
-// fails at startup.
-if (file("google-services.json").exists()) {
+// Firebase config comes from flavor-specific google-services.json
+// (src/<flavor>/google-services.json), which infra/auth-setup.sh writes from
+// Terraform's output. Without it the app still builds, but Firebase (sign-in)
+// fails at startup. Apply the plugin only when the requested flavor(s) have a
+// config file so an unconfigured flavor does not fail Gradle.
+val requestedTasks = gradle.startParameter.taskNames.joinToString(" ")
+val targetsDev = Regex("(^|[^a-zA-Z])dev([A-Z]|$)", RegexOption.IGNORE_CASE).containsMatchIn(requestedTasks)
+val targetsProd = Regex("(^|[^a-zA-Z])prod([A-Z]|$)", RegexOption.IGNORE_CASE).containsMatchIn(requestedTasks)
+val hasRootGoogleServices = file("google-services.json").exists()
+val hasDevGoogleServices = hasRootGoogleServices || file("src/dev/google-services.json").exists()
+val hasProdGoogleServices = hasRootGoogleServices || file("src/prod/google-services.json").exists()
+val shouldApplyGoogleServices = when {
+    targetsDev && !targetsProd -> hasDevGoogleServices
+    targetsProd && !targetsDev -> hasProdGoogleServices
+    else -> hasDevGoogleServices && hasProdGoogleServices
+}
+if (shouldApplyGoogleServices) {
     apply(plugin = "com.google.gms.google-services")
 }
 
@@ -34,6 +47,21 @@ android {
         // flag during build.
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+    }
+
+    flavorDimensions += "environment"
+    productFlavors {
+        create("dev") {
+            dimension = "environment"
+            applicationIdSuffix = ".dev"
+            manifestPlaceholders["appName"] = "Cesta Dev"
+            manifestPlaceholders["appLinkHost"] = "cesta-dev.tsantana.dev"
+        }
+        create("prod") {
+            dimension = "environment"
+            manifestPlaceholders["appName"] = "Cesta"
+            manifestPlaceholders["appLinkHost"] = "cesta.tsantana.dev"
+        }
     }
 
     buildTypes {

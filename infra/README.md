@@ -5,6 +5,7 @@ Cloud Run + Neon in São Paulo, Firebase in front (ADR-0003, ADR-0005). Two envi
 | | dev | prod |
 | --- | --- | --- |
 | URL | `https://cesta-dev.tsantana.dev` | `https://cesta.tsantana.dev` |
+| App ID | `dev.tsantana.cesta.dev` | `dev.tsantana.cesta` |
 | Deploys | every push to `main` that passes CI | by hand, with the digest that ran in dev |
 | Kill switch | on | on until public launch |
 
@@ -14,7 +15,7 @@ Cloud Run + Neon in São Paulo, Firebase in front (ADR-0003, ADR-0005). Two envi
 | `terraform/envs/{dev,prod}/` | Root modules. `terraform.tfvars` and `backend.hcl` hold the (non-secret) project settings. |
 | `terraform/grafana/` | Root module for the Grafana Cloud stack that dev and prod share: the `Cesta` folder and the dashboards in `dashboards/*.json` (see [Grafana dashboards](#grafana-dashboards)). |
 | `functions/billing-kill-switch/` | Cloud Function that detaches billing when spend reaches the hard limit. |
-| `../hosting/` | `firebase.json` (rewrites `/api/**` and `/health` to Cloud Run, `/join/**` to the store fallback page for Share links), the `.well-known` deep-link files, and `test/` (`node --test 'hosting/test/*.test.mjs'`). Values marked `REPLACE_ME_` (Apple team ID, Android signing SHA-256, App Store ID) are filled in once the store accounts exist. |
+| `../hosting/` | `firebase.json` (rewrites `/api/**` and `/health` to Cloud Run, `/join/**` to the store fallback page for Share links), the deploy-time `.well-known` renderer (ADR-0006), and `test/` (`node --test 'hosting/test/*.test.mjs'`). `.well-known` files are rendered per environment from GitHub Environment variables (`APP_ID`, `APPLE_TEAM_ID`, `ANDROID_SHA256_FINGERPRINTS`); `REPLACE_ME_APP_STORE_ID` in `join.html` stays until the App Store listing exists. |
 | `../.github/workflows/deploy.yml` | Build, migrate, deploy, smoke test. |
 
 Terraform is applied by a person from a laptop. CI never runs Terraform and never sees a database credential: it authenticates through Workload Identity Federation as `cesta-deployer`, which can only push images, update the migrations and purge jobs and the service, and deploy Hosting.
@@ -88,9 +89,9 @@ Tools: `gcloud`, Terraform 1.17.2. Replace `$PROJECT` with the environment's pro
 
 6. **DNS.** `terraform output required_dns_updates` lists the records for the custom domain. Create them at the DNS provider for `tsantana.dev`. Firebase verifies them and provisions the certificate; this can take up to a few hours.
 
-7. **Sign-in.** Run `infra/auth-setup.sh <env>`. It adopts anything already made in the Firebase console, registers your Android signing key, applies Terraform (Email/Password sign-in, the Android and iOS apps, `modules/environment/auth.tf`), walks you through enabling **Google** in the console (Terraform can't create its OAuth client), and writes `google-services.json` and `GoogleService-Info.plist` into the app. The app uses dev's config until build flavors arrive. Crashlytics is turned on once the apps are registered.
+7. **Sign-in.** Run `infra/auth-setup.sh <env>`. It adopts anything already made in the Firebase console, registers your Android signing key, applies Terraform (Email/Password sign-in, the Android and iOS apps for that flavor's app ID, `modules/environment/auth.tf`), walks you through enabling **Google** in the console (Terraform can't create its OAuth client), and writes `app/android/app/src/<env>/google-services.json` and `app/ios/Runner/Firebase/<env>/GoogleService-Info.plist` without touching the other flavor. Crashlytics is turned on once the apps are registered.
 
-8. **GitHub.** Settings → Environments: create `dev` and `prod`. Restrict both to the `main` branch, and add yourself as a required reviewer on `prod`. Add the values of `terraform output github_variables` as environment **variables** (they are not secrets). `prod` also needs `DEV_IMAGE_REPOSITORY`, set to dev's `IMAGE_REPOSITORY`.
+8. **GitHub.** Settings → Environments: create `dev` and `prod`. Restrict both to the `main` branch, and add yourself as a required reviewer on `prod`. Add the values of `terraform output github_variables` as environment **variables** (they are not secrets; they include `APP_ID`, `APPLE_TEAM_ID`, and `ANDROID_SHA256_FINGERPRINTS` used to render `.well-known` files at Hosting deploy time — re-sync whenever signing keys or `apple_team_id` change). `prod` also needs `DEV_IMAGE_REPOSITORY`, set to dev's `IMAGE_REPOSITORY`.
 
 9. **prod only.** Once prod is applied, set `prod_project_id` in `envs/dev/terraform.tfvars` and apply dev again. This lets prod's deployer copy images from dev.
 

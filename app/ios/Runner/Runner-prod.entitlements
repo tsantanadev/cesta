@@ -3,7 +3,7 @@
 <plist version="1.0">
 <dict>
 	<!-- Universal links: cesta.tsantana.dev serves the apple-app-site-association
-	     (hosting/public/.well-known) that hands Share links (/join/*) to the app. -->
+	     (hosting/public/.well-known) that hands prod Share links (/join/*) to this flavor. -->
 	<key>com.apple.developer.associated-domains</key>
 	<array>
 		<string>applinks:cesta.tsantana.dev</string>
