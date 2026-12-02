@@ -13,6 +13,7 @@ import (
 
 var (
 	_ auth.TokenVerifier = (*TokenVerifier)(nil)
+	_ auth.UserDeleter   = (*TokenVerifier)(nil)
 	_ email.Sender       = (*EmailSender)(nil)
 )
 
@@ -69,6 +70,19 @@ func (v *TokenVerifier) Verify(_ context.Context, token string) (auth.Identity, 
 		return auth.Identity{}, auth.ErrInvalidToken
 	}
 	return id, nil
+}
+
+// DeleteUser revokes every token registered for subject so subsequent requests
+// fail authentication with auth.ErrInvalidToken.
+func (v *TokenVerifier) DeleteUser(_ context.Context, subject string) error {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	for token, id := range v.tokens {
+		if id.Subject == subject {
+			delete(v.tokens, token)
+		}
+	}
+	return nil
 }
 
 // EmailSender captures every message instead of sending it.

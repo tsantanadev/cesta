@@ -75,6 +75,15 @@ func startCluster() error {
 	return nil
 }
 
+// NewDatabase returns a pool (at most 4 connections) for a fresh, fully migrated
+// database owned by t, for tests of code that takes the pool itself rather than
+// going through the HTTP API.
+func NewDatabase(t testing.TB) *pgxpool.Pool {
+	t.Helper()
+	pool, _ := newDatabase(t)
+	return pool
+}
+
 // newDatabase returns a pool for a fresh, fully migrated database owned by t, and its name.
 func newDatabase(t testing.TB) (*pgxpool.Pool, string) {
 	t.Helper()
@@ -90,7 +99,9 @@ func newDatabase(t testing.TB) (*pgxpool.Pool, string) {
 	if _, err := cluster.admin.Exec(ctx, "CREATE DATABASE "+ident+" TEMPLATE "+templateDB); err != nil {
 		t.Fatalf("testkit: create database: %v", err)
 	}
-	pool, err := db.Open(ctx, cluster.baseURL(name))
+	// A small pool, like CI runners get by default, so a transaction that
+	// needs a second connection deadlocks here too, not only in CI.
+	pool, err := db.Open(ctx, cluster.baseURL(name)+"&pool_max_conns=4")
 	if err != nil {
 		t.Fatalf("testkit: open database: %v", err)
 	}

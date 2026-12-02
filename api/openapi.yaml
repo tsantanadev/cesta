@@ -5,11 +5,14 @@ info:
   description: Source of truth for the Cesta REST/JSON API. The Dart client is generated from this document.
 servers:
   - url: http://localhost:8080
+security:
+  - firebaseIdToken: []
 paths:
   /health:
     get:
       operationId: getHealth
       summary: Liveness and database readiness
+      security: []
       responses:
         "200":
           description: Service and database are healthy
@@ -23,8 +26,654 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Health"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  /api/me:
+    get:
+      operationId: getMe
+      summary: The signed-in User
+      description: >-
+        Returns the User behind the bearer token. The first valid request from a new
+        identity creates the User, with a suggested display name taken from the
+        identity provider (or the email address) and displayNameConfirmed false.
+      responses:
+        "200":
+          description: The signed-in User
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+    patch:
+      operationId: updateMe
+      summary: Set the signed-in User's display name
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UserUpdate"
+      responses:
+        "200":
+          description: The updated User
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+    delete:
+      operationId: deleteMe
+      summary: Delete the signed-in User and their owned Lists
+      description: >-
+        Permanently deletes the signed-in User, their personal data, and every List they
+        own (for all Members). Items and Item history the User added, checked or cleared
+        on Lists owned by other Users stay on those Lists attributed to a former Member
+        with no display name.
+      responses:
+        "204":
+          description: The User and their owned Lists have been deleted
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /api/lists:
+    get:
+      operationId: listLists
+      summary: The Lists the signed-in User is a Member of
+      description: >-
+        Every List the User owns or was shared with, except deleted ones, with the
+        User's Role and how many unchecked Items each has. Newest first.
+      responses:
+        "200":
+          description: The User's Lists
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListSummaries"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+    post:
+      operationId: createList
+      summary: Create a List owned by the signed-in User
+      description: >-
+        The client picks the List's ID, so a retried request is safe: sending an ID
+        the User already owns returns that List with 200 and changes nothing. The
+        User who created the List becomes its Owner. A User can own at most the
+        configured limit of Lists that are not deleted (default 100).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ListCreate"
+      responses:
+        "200":
+          description: The List already existed with this ID (a retried request)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListSummary"
+        "201":
+          description: The new List
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListSummary"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  /api/lists/{listId}:
+    parameters:
+      - $ref: "#/components/parameters/ListId"
+    patch:
+      operationId: renameList
+      summary: Rename a List (Owner only)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ListRename"
+      responses:
+        "200":
+          description: The renamed List
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListSummary"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+    delete:
+      operationId: deleteList
+      summary: Delete a List (Owner only)
+      description: >-
+        The List disappears for every Member at once. The Owner can restore it for
+        30 days; after that it is purged. Deleting a List that is already deleted
+        returns it unchanged.
+      responses:
+        "200":
+          description: The deleted List, with when it will be purged
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeletedList"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  /api/lists/{listId}/restore:
+    parameters:
+      - $ref: "#/components/parameters/ListId"
+    post:
+      operationId: restoreList
+      summary: Restore a deleted List (Owner only, within 30 days)
+      description: >-
+        Brings the List back for every Member. Restoring a List that isn't deleted
+        changes nothing. Restoring counts towards the Owner's List limit.
+      responses:
+        "200":
+          description: The restored List
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListSummary"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  /api/lists/{listId}/members:
+    parameters:
+      - $ref: "#/components/parameters/ListId"
+    get:
+      operationId: listMembers
+      summary: Members of a List
+      description: >-
+        Active Members of the List, with the Owner first and Editors in the order they
+        joined, plus the configured Member limit. Any active Member of the List can read
+        this.
+      responses:
+        "200":
+          description: The List's active Members
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListMembersResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  /api/lists/{listId}/members/{userId}:
+    parameters:
+      - $ref: "#/components/parameters/ListId"
+      - $ref: "#/components/parameters/UserId"
+    delete:
+      operationId: removeMember
+      summary: Remove an Editor from a List (Owner only)
+      description: >-
+        Ends the target Editor's membership on the List. The Owner cannot be removed
+        (cannot_remove_owner). If the target is not an active Member of the List,
+        member_not_found is returned.
+      responses:
+        "204":
+          description: The Editor was removed
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  /api/lists/{listId}/leave:
+    parameters:
+      - $ref: "#/components/parameters/ListId"
+    post:
+      operationId: leaveList
+      summary: Leave a List (Editor only)
+      description: >-
+        Ends the signed-in Editor's membership on the List. The Owner cannot leave
+        (owner_cannot_leave); they can only delete the List.
+      responses:
+        "204":
+          description: The Editor left the List
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  /api/lists/{listId}/share-link:
+    parameters:
+      - $ref: "#/components/parameters/ListId"
+    get:
+      operationId: getShareLink
+      summary: Whether the List has an active Share link, and until when (Owner only)
+      description: >-
+        Only the hash of a Share link's token is stored, so its URL can't be returned
+        again: the app that made it keeps it. This says whether one is active, so Share
+        list can show it, or offer to make one.
+      responses:
+        "200":
+          description: The List's Share link state
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ShareLinkState"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+    post:
+      operationId: createShareLink
+      summary: Make a new Share link for the List (Owner only)
+      description: >-
+        Returns its URL (https://<the environment's domain>/join/<token>, e.g.
+        https://cesta.tsantana.dev/join/<token> in prod), the only time it is returned. The link expires 7 days after it is made. A List has at most one active
+        Share link: making one turns the previous one off (it is then rejected with
+        share_link_replaced).
+      responses:
+        "201":
+          description: The new Share link
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ShareLink"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+    delete:
+      operationId: revokeShareLink
+      summary: Turn off the List's Share link (Owner only)
+      description: >-
+        The link is then rejected with share_link_revoked. Turning off a List with no
+        active link changes nothing.
+      responses:
+        "200":
+          description: The List's Share link state, now inactive
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ShareLinkState"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  /api/share-links/lookup:
+    post:
+      operationId: lookupShareLink
+      summary: The List a Share link's token is for, for its landing screen
+      description: >-
+        The token goes in the body so it stays out of URLs and logs. Changes nothing. A
+        link that stopped working is still described, with its state saying why, so the
+        landing can say whose link it was. An unknown token, or one whose List is gone, is
+        share_link_not_found; one whose List is deleted is list_deleted.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ShareLinkToken"
+      responses:
+        "200":
+          description: The List the link is for
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ShareLinkPreview"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  /api/share-links/join:
+    post:
+      operationId: joinShareLink
+      summary: Join the List a Share link is for, as an Editor
+      description: >-
+        Rejected as in lookupShareLink, and a link that stopped working with
+        share_link_revoked, share_link_replaced or share_link_expired. A User already a
+        Member just gets the List, and nothing changes, whatever the link's state. A List
+        has at most 20 Members; joining a full List is rejected with list_full.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ShareLinkToken"
+      responses:
+        "200":
+          description: The List the User is a Member of
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListSummary"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  /api/deleted-lists:
+    get:
+      operationId: listDeletedLists
+      summary: Lists the signed-in User deleted and can still restore
+      description: Only Lists the User owns, deleted less than 30 days ago. Most recently deleted first.
+      responses:
+        "200":
+          description: The User's recently deleted Lists
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeletedLists"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  /api/sync/push:
+    post:
+      operationId: pushMutations
+      summary: Apply a batch of the device's outbox mutations
+      description: >-
+        Mutations are applied in order. Each one is idempotent by its client mutation
+        ID: pushing a mutation the server already received returns its original result
+        and changes nothing. Authorization is re-checked per mutation (the User must be
+        a Member of the Item's List). Conflicts resolve last-write-wins per field, in
+        order of server receipt (clientTimestamp is recorded, never used for ordering).
+        A delete wins over concurrent edits: editing a removed Item is rejected with
+        item_deleted and does not bring it back. A List holds at most the configured
+        limit of Items (default 500); the create past it is rejected with limit_exceeded.
+        item_clear (Clear checked, one per Checked Item) removes the Item from its List
+        and records it in the List's Item history; an Item that is not checked is
+        rejected with item_not_checked, and clearing an Item already cleared is applied
+        and records nothing more. One mutation's rejection never fails the batch.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PushRequest"
+      responses:
+        "200":
+          description: One result per mutation, in request order
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PushResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  /api/sync/pull:
+    get:
+      operationId: pullChanges
+      summary: Changes since a cursor, for Lists the signed-in User is a Member of
+      description: >-
+        Returns the current state of every Item changed since the cursor, the Item
+        history entries recorded since it (a List that becomes visible brings its whole
+        Item history), plus tombstones for Items removed and for Lists the User can no
+        longer see (deleted, or the User stopped being a Member). Omit cursor for a full
+        snapshot. Keep pulling with the returned cursor while hasMore is true.
+      parameters:
+        - name: cursor
+          in: query
+          required: false
+          description: Opaque cursor from a previous pull.
+          schema:
+            type: string
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 1000
+            default: 500
+      responses:
+        "200":
+          description: Changes since the cursor
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PullResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "429":
+          $ref: "#/components/responses/RateLimited"
 components:
+  parameters:
+    ListId:
+      name: listId
+      in: path
+      required: true
+      description: The List's ID (a UUID chosen by the client that created it).
+      schema:
+        type: string
+        format: uuid
+    UserId:
+      name: userId
+      in: path
+      required: true
+      description: The User's internal ID.
+      schema:
+        type: string
+        format: uuid
+  securitySchemes:
+    firebaseIdToken:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: A Firebase ID token for the signed-in User.
+  responses:
+    Unauthenticated:
+      description: The bearer token is missing, malformed, expired or not trusted
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ApiError"
+    BadRequest:
+      description: The request is invalid
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ApiError"
+    RateLimited:
+      description: Too many requests from this User or IP address; retry after the Retry-After header
+      headers:
+        Retry-After:
+          description: Seconds to wait before retrying
+          schema:
+            type: integer
+            minimum: 1
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ApiError"
+    Forbidden:
+      description: Only the List's Owner can do this
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ApiError"
+    NotFound:
+      description: >-
+        No such List, or the signed-in User is not a Member of it; or no such Share
+        link (see code)
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ApiError"
+    Conflict:
+      description: The request conflicts with the List's state or a limit (see code)
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ApiError"
+    InternalError:
+      description: An unexpected server error occurred
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ApiError"
   schemas:
+    ApiError:
+      type: object
+      required: [code, message]
+      properties:
+        code:
+          type: string
+          description: Stable machine-readable reason.
+          enum:
+            - unauthenticated
+            - rate_limited
+            - invalid_request
+            - invalid_display_name
+            - invalid_list_name
+            - list_not_found
+            - not_list_owner
+            - list_deleted
+            - list_id_taken
+            - limit_exceeded
+            - invalid_item
+            - item_not_found
+            - item_deleted
+            - item_not_checked
+            - share_link_not_found
+            - share_link_revoked
+            - share_link_replaced
+            - share_link_expired
+            - list_full
+            - not_a_member
+            - owner_cannot_leave
+            - cannot_remove_owner
+            - member_not_found
+            - internal
+        message:
+          type: string
+          description: Human-readable explanation, in English, for logs and debugging.
+        limit:
+          type: integer
+          minimum: 1
+          description: >-
+            Present when code is limit_exceeded or list_full: the configured maximum
+            reached (Lists the User owns, or Members of the List).
+    User:
+      type: object
+      required: [id, email, displayName, displayNameConfirmed]
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: Internal User ID.
+        email:
+          type: string
+        displayName:
+          type: string
+          description: The name other Members see.
+        displayNameConfirmed:
+          type: boolean
+          description: False until the User has set or confirmed their display name.
+    UserUpdate:
+      type: object
+      required: [displayName]
+      properties:
+        displayName:
+          type: string
+          minLength: 1
+          maxLength: 50
+          description: Trimmed; must contain at least one visible character.
     Health:
       type: object
       required: [status, database]
@@ -35,3 +684,392 @@ components:
         database:
           type: string
           enum: [up, down]
+    ListCreate:
+      type: object
+      required: [id, name]
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: Chosen by the client, so the List can be created offline and retried safely.
+        name:
+          $ref: "#/components/schemas/ListName"
+    ListRename:
+      type: object
+      required: [name]
+      properties:
+        name:
+          $ref: "#/components/schemas/ListName"
+    ListName:
+      type: string
+      minLength: 1
+      maxLength: 60
+      description: Trimmed; must contain at least one visible character and no control characters.
+    Role:
+      type: string
+      enum: [owner, editor]
+      description: A Member's Role on the List.
+    MemberSummary:
+      type: object
+      required: [id, displayName, role, joinedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        displayName:
+          type: string
+        role:
+          $ref: "#/components/schemas/Role"
+        joinedAt:
+          type: string
+          format: date-time
+    ListMembersResponse:
+      type: object
+      required: [members, maxMembers]
+      properties:
+        members:
+          type: array
+          description: Active Members of the List, Owner first and then Editors by joinedAt ascending.
+          items:
+            $ref: "#/components/schemas/MemberSummary"
+        maxMembers:
+          type: integer
+          minimum: 1
+          description: The configured maximum number of Members a List can have, including the Owner.
+    ListSummary:
+      type: object
+      required: [id, name, role, uncheckedItemCount, memberCount, members, createdAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        role:
+          $ref: "#/components/schemas/Role"
+        uncheckedItemCount:
+          type: integer
+          minimum: 0
+          description: Items on the List that are not checked.
+        memberCount:
+          type: integer
+          minimum: 1
+          description: Members of the List, including the Owner.
+        members:
+          type: array
+          description: Active Members of the List, Owner first and then Editors by joinedAt ascending.
+          items:
+            $ref: "#/components/schemas/MemberSummary"
+        createdAt:
+          type: string
+          format: date-time
+    ListSummaries:
+      type: object
+      required: [lists]
+      properties:
+        lists:
+          type: array
+          items:
+            $ref: "#/components/schemas/ListSummary"
+    DeletedList:
+      type: object
+      required: [id, name, deletedAt, purgeAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        deletedAt:
+          type: string
+          format: date-time
+        purgeAt:
+          type: string
+          format: date-time
+          description: When the List stops being restorable and is removed for good (30 days after deletedAt).
+    DeletedLists:
+      type: object
+      required: [lists]
+      properties:
+        lists:
+          type: array
+          items:
+            $ref: "#/components/schemas/DeletedList"
+    UserRef:
+      type: object
+      required: [id, displayName]
+      properties:
+        id:
+          type: string
+          format: uuid
+        displayName:
+          type: string
+        formerMember:
+          type: boolean
+          description: True when this User is no longer an active Member of the List; displayName is empty.
+    ShareLink:
+      type: object
+      required: [url, createdAt, expiresAt]
+      properties:
+        url:
+          type: string
+          description: The link to share (https://<the environment's domain>/join/<token>). Returned only when it is made.
+        createdAt:
+          type: string
+          format: date-time
+        expiresAt:
+          type: string
+          format: date-time
+          description: When it stops working, 7 days after it was made.
+    ShareLinkState:
+      type: object
+      required: [active]
+      properties:
+        active:
+          type: boolean
+          description: Whether the List has a Share link that works now.
+        expiresAt:
+          type: string
+          format: date-time
+          description: Present when active is true.
+    ShareLinkToken:
+      type: object
+      required: [token]
+      properties:
+        token:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: The token from the link's path, after /join/.
+    ShareLinkPreview:
+      type: object
+      required: [listId, listName, owner, alreadyMember, state]
+      properties:
+        state:
+          type: string
+          enum: [works, revoked, replaced, expired]
+          description: >-
+            Whether the link works, or why not: the Owner turned it off (revoked), made a
+            newer one (replaced), or it is more than 7 days old (expired). A Member can
+            open the List whatever it says.
+        listId:
+          type: string
+          format: uuid
+        listName:
+          type: string
+        owner:
+          $ref: "#/components/schemas/UserRef"
+        alreadyMember:
+          type: boolean
+          description: The signed-in User is already a Member, so joining just opens the List.
+    ItemFields:
+      type: object
+      description: >-
+        The fields a mutation sets. On item_update only the fields present change;
+        sending null clears an optional field. checked true marks the Item bought by the
+        pushing User at receipt time; false unchecks it.
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 80
+          description: Trimmed; required on item_create and can't be cleared.
+        quantity:
+          type: string
+          pattern: '^[0-9]{1,6}(\.[0-9]{1,3})?$'
+          nullable: true
+          description: A positive decimal as a string, to keep it exact (e.g. "1.5"). Zero is not allowed.
+        unit:
+          type: string
+          # OpenAPI 3.0.3: a nullable enum must list null for null to be valid.
+          enum: [un, kg, g, L, ml, pack, null]
+          nullable: true
+          description: Fixed set, not extendable. The app shows "un" as "units" in English.
+        note:
+          type: string
+          maxLength: 200
+          nullable: true
+        checked:
+          type: boolean
+    Mutation:
+      type: object
+      required: [id, type, entityId, clientTimestamp]
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: Client mutation ID; retrying the same ID is safe.
+        type:
+          type: string
+          enum: [item_create, item_update, item_delete, item_clear]
+        entityId:
+          type: string
+          format: uuid
+          description: The Item's ID, chosen by the client on item_create.
+        listId:
+          type: string
+          format: uuid
+          description: Required on item_create; optional on other mutations (used to report list_deleted if the List was deleted).
+        fields:
+          $ref: "#/components/schemas/ItemFields"
+        clientTimestamp:
+          type: string
+          format: date-time
+    PushRequest:
+      type: object
+      required: [mutations]
+      properties:
+        mutations:
+          type: array
+          minItems: 1
+          maxItems: 100
+          items:
+            $ref: "#/components/schemas/Mutation"
+    MutationResult:
+      type: object
+      required: [mutationId, status]
+      properties:
+        mutationId:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum: [applied, rejected]
+        reason:
+          $ref: "#/components/schemas/ApiError"
+    PushResponse:
+      type: object
+      required: [results]
+      properties:
+        results:
+          type: array
+          items:
+            $ref: "#/components/schemas/MutationResult"
+    Item:
+      type: object
+      required: [id, listId, name, addedBy, addedAt, updatedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        listId:
+          type: string
+          format: uuid
+        name:
+          type: string
+        quantity:
+          type: string
+          pattern: '^[0-9]{1,6}(\.[0-9]{1,3})?$'
+          nullable: true
+          description: A positive decimal as a string, to keep it exact (e.g. "1.5"). Zero is not allowed.
+        unit:
+          type: string
+          # OpenAPI 3.0.3: a nullable enum must list null for null to be valid.
+          enum: [un, kg, g, L, ml, pack, null]
+          nullable: true
+          description: Fixed set, not extendable. The app shows "un" as "units" in English.
+        note:
+          type: string
+          nullable: true
+        addedBy:
+          $ref: "#/components/schemas/UserRef"
+        addedAt:
+          type: string
+          format: date-time
+        checkedAt:
+          type: string
+          format: date-time
+          nullable: true
+        checkedBy:
+          type: object
+          nullable: true
+          required: [id, displayName]
+          properties:
+            id:
+              type: string
+              format: uuid
+            displayName:
+              type: string
+            formerMember:
+              type: boolean
+              description: True when this User is no longer an active Member of the List; displayName is empty.
+        updatedAt:
+          type: string
+          format: date-time
+    HistoryEntry:
+      type: object
+      description: >-
+        An Item that was bought: checked, then cleared from its List (Clear checked).
+        One per cleared Item, identified by the Item's ID; entries never change.
+      required: [itemId, listId, name, quantity, unit, note, clearedAt, clearedBy]
+      properties:
+        itemId:
+          type: string
+          format: uuid
+          description: The cleared Item's ID.
+        listId:
+          type: string
+          format: uuid
+        name:
+          type: string
+        quantity:
+          type: string
+          pattern: '^[0-9]{1,6}(\.[0-9]{1,3})?$'
+          nullable: true
+        unit:
+          type: string
+          # OpenAPI 3.0.3: a nullable enum must list null for null to be valid.
+          enum: [un, kg, g, L, ml, pack, null]
+          nullable: true
+        note:
+          type: string
+          nullable: true
+        clearedAt:
+          type: string
+          format: date-time
+        clearedBy:
+          $ref: "#/components/schemas/UserRef"
+    Tombstone:
+      type: object
+      required: [type, id]
+      properties:
+        type:
+          type: string
+          enum: [item, list]
+          description: list means the User can no longer see the List; drop it and all its Items.
+        id:
+          type: string
+          format: uuid
+        listId:
+          type: string
+          format: uuid
+          description: Present when type is item.
+        reason:
+          type: string
+          enum: [deleted, deleted_by_owner, removed, left]
+          description: >-
+            Present when type is list: why the User can no longer see the List (deleted
+            by the User as Owner, deleted by the List's Owner for an Editor, removed by
+            the Owner, or left by the User).
+    PullResponse:
+      type: object
+      required: [items, history, tombstones, cursor, hasMore]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/Item"
+        history:
+          type: array
+          description: Item history entries recorded since the cursor.
+          items:
+            $ref: "#/components/schemas/HistoryEntry"
+        tombstones:
+          type: array
+          items:
+            $ref: "#/components/schemas/Tombstone"
+        cursor:
+          type: string
+          description: Opaque; pass to the next pull.
+        hasMore:
+          type: boolean
