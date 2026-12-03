@@ -203,26 +203,25 @@ class _ListScreenState extends State<ListScreen> {
                           ),
                         ),
                       // To buy (Figma 4:169): tags in insertion order.
-                      SliverPadding(
-                        padding: const EdgeInsets.symmetric(horizontal: 16),
-                        sliver: SliverToBoxAdapter(
-                          child: Wrap(
-                            spacing: 11,
-                            runSpacing: 11,
-                            children: [
-                              for (final item in toBuy)
-                                CesItemTile(
-                                  key: ValueKey(item.id),
-                                  name: item.name,
-                                  quantity: tagQuantity(l10n, item.quantity, item.unit),
-                                  semanticHint: l10n.itemCheck,
-                                  onTap: () => _setChecked(item, true),
-                                  onLongPress: () => _openItem(item),
-                                ),
-                            ],
+                      if (toBuy.isNotEmpty)
+                        SliverPadding(
+                          padding: const EdgeInsets.symmetric(horizontal: 16),
+                          sliver: CesSliverItemGrid(
+                            itemCount: toBuy.length,
+                            itemBuilder: (context, index, tileSize) {
+                              final item = toBuy[index];
+                              return CesItemTile(
+                                key: ValueKey(item.id),
+                                size: tileSize,
+                                name: item.name,
+                                quantity: tagQuantity(l10n, item.quantity, item.unit),
+                                semanticHint: l10n.itemCheck,
+                                onTap: () => _setChecked(item, true),
+                                onLongPress: () => _openItem(item),
+                              );
+                            },
                           ),
                         ),
-                      ),
                       // In the basket (Figma 4:242).
                       if (inBasket.isNotEmpty)
                         SliverPadding(
