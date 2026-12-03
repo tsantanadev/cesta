@@ -190,7 +190,7 @@ class _AddItemsScreenState extends State<AddItemsScreen> {
   /// Adds [entry] of the Item history again, as it was last bought.
   void _addAgain(HistoryEntry entry) => widget.session.asMe((me) => unawaited(_add(entry.details, me)));
 
-  Widget _section(String heading, List<Widget> tiles) => Semantics(
+  Widget _section(String heading, List<Widget Function(double tileSize)> tiles) => Semantics(
     identifier: AddItemsScreen.matchesOrBoughtBeforeId,
     container: true,
     explicitChildNodes: true,
@@ -201,7 +201,7 @@ class _AddItemsScreenState extends State<AddItemsScreen> {
         children: [
           CesSectionHeading(heading),
           const SizedBox(height: 12),
-          Wrap(spacing: 11, runSpacing: 11, children: tiles),
+          CesItemGrid(itemCount: tiles.length, itemBuilder: (context, index, tileSize) => tiles[index](tileSize)),
         ],
       ),
     ),
@@ -305,10 +305,12 @@ class _AddItemsScreenState extends State<AddItemsScreen> {
         if (matches.isNotEmpty || fromHistory.isNotEmpty)
           _section(query.isEmpty ? l10n.addItemsBoughtBefore : l10n.addItemsMatches, [
             for (final item in matches)
-              _shownItemTile(l10n, item, key: ValueKey(item.id), onTap: () => _offerAgain(item)),
+              (tileSize) =>
+                  _shownItemTile(l10n, item, key: ValueKey(item.id), size: tileSize, onTap: () => _offerAgain(item)),
             for (final item in fromHistory)
-              CesItemTile(
+              (tileSize) => CesItemTile(
                 key: ValueKey('history ${item.itemId}'),
+                size: tileSize,
                 name: item.name,
                 quantity: tagQuantity(l10n, item.quantity, item.unit),
                 semanticHint: l10n.itemAddAgain,
@@ -348,9 +350,15 @@ class _NewestItemsRow extends StatelessWidget {
         padding: const EdgeInsets.fromLTRB(16, 20, 16, 20),
         child: LayoutBuilder(
           builder: (context, constraints) {
-            const gap = 11.0;
+            const gap = CesItemGrid.gap;
             const count = AddItemsScreen.newestCount;
-            final size = math.min(CesItemTile.defaultSize, (constraints.maxWidth - gap * (count - 1)) / count);
+            final size = math.max(
+              0.0,
+              math.min(
+                CesItemGrid.tileSizeFor(constraints.maxWidth),
+                (constraints.maxWidth - gap * (count - 1)) / count,
+              ),
+            );
             return SizedBox(
               height: size,
               child: items.isEmpty

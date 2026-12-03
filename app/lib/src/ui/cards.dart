@@ -251,7 +251,7 @@ class CesItemTile extends StatelessWidget {
   static const holeCentre = Offset(56, 10);
 
   /// Where the hole is on a tag [size] wide: centred along the top edge.
-  static Offset holeOn(double size) => Offset(size / 2, holeCentre.dy);
+  static Offset holeOn(double size) => Offset(size / 2, holeCentre.dy * math.min(1, size / defaultSize));
 
   /// The quantity on a List's tag (Figma text 2eywko): Bricolage 24, -2%.
   static const _quantityStyle = TextStyle(
@@ -346,31 +346,134 @@ class CesItemTile extends StatelessWidget {
         child: tile,
       );
     }
-    return MediaQuery.withNoTextScaling(
-      child: SizedBox(
-        width: size,
-        height: size,
-        child: Stack(
-          clipBehavior: Clip.none,
-          children: [
-            Positioned.fill(child: tile),
-            // The hole, in the screen's ground colour.
-            Positioned(
-              left: holeOn(size).dx - 4,
-              top: holeOn(size).dy - 4,
-              child: IgnorePointer(
-                child: Container(
-                  width: 8,
-                  height: 8,
-                  decoration: toAdd
-                      ? BoxDecoration(border: Border.fromBorderSide(outline), shape: BoxShape.circle)
-                      : BoxDecoration(color: scheme.surface, shape: BoxShape.circle),
-                ),
+    final layoutSize = math.max(size, defaultSize);
+    final Widget tag = SizedBox(
+      width: layoutSize,
+      height: layoutSize,
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          Positioned.fill(child: tile),
+          // The hole, in the screen's ground colour.
+          Positioned(
+            left: holeOn(layoutSize).dx - 4,
+            top: holeOn(layoutSize).dy - 4,
+            child: IgnorePointer(
+              child: Container(
+                width: 8,
+                height: 8,
+                decoration: toAdd
+                    ? BoxDecoration(border: Border.fromBorderSide(outline), shape: BoxShape.circle)
+                    : BoxDecoration(color: scheme.surface, shape: BoxShape.circle),
               ),
             ),
-          ],
-        ),
+          ),
+        ],
       ),
+    );
+    return MediaQuery.withNoTextScaling(
+      child: size < defaultSize
+          ? SizedBox.square(
+              dimension: size,
+              child: FittedBox(child: tag),
+            )
+          : tag,
+    );
+  }
+}
+
+/// Lays out square [CesItemTile]s across the available width: 3 columns on
+/// phones (resizing tiles to fill the width), more columns on tablet/landscape
+/// widths, and fewer on ultra-narrow widths.
+class CesItemGrid extends StatelessWidget {
+  const CesItemGrid({super.key, required this.itemCount, required this.itemBuilder});
+
+  final int itemCount;
+  final Widget Function(BuildContext context, int index, double tileSize) itemBuilder;
+
+  /// Horizontal and vertical space between adjacent tiles (Figma 4:169).
+  static const gap = 11.0;
+
+  /// Smallest tile side before dropping below 3 columns on ultra-narrow views.
+  static const _minTileSize = 96.0;
+
+  /// Largest tile side before adding a 4th+ column on tablets/landscape
+  /// (steps from 3 to 4 columns at ~582 dp window width).
+  static const _maxTileSize = 176.0;
+
+  /// Number of columns for an available grid width of [maxWidth].
+  static int columnsFor(double maxWidth) {
+    if (maxWidth <= 0) return 1;
+    final maxFittingMin = ((maxWidth + gap) / (_minTileSize + gap)).floor();
+    if (maxFittingMin < 3) return math.max(1, maxFittingMin);
+    return math.max(3, ((maxWidth + gap) / (_maxTileSize + gap)).ceil());
+  }
+
+  /// Side length of each square tile for an available grid width of [maxWidth].
+  static double tileSizeFor(double maxWidth) {
+    final columns = columnsFor(maxWidth);
+    return math.max(0, (maxWidth - gap * (columns - 1)) / columns);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (itemCount <= 0) return const SizedBox.shrink();
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final columns = columnsFor(constraints.maxWidth);
+        final tileSize = tileSizeFor(constraints.maxWidth);
+        final rowCount = (itemCount + columns - 1) ~/ columns;
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (var row = 0; row < rowCount; row++) ...[
+              if (row > 0) const SizedBox(height: gap),
+              Row(
+                children: [
+                  for (var col = 0; col < columns; col++) ...[
+                    if (col > 0) const SizedBox(width: gap),
+                    Expanded(
+                      child: row * columns + col < itemCount
+                          ? itemBuilder(context, row * columns + col, tileSize)
+                          : const SizedBox.shrink(),
+                    ),
+                  ],
+                ],
+              ),
+            ],
+          ],
+        );
+      },
+    );
+  }
+}
+
+/// Sliver counterpart of [CesItemGrid] for lazy rendering inside a
+/// [CustomScrollView] (e.g. a List's Items to buy).
+class CesSliverItemGrid extends StatelessWidget {
+  const CesSliverItemGrid({super.key, required this.itemCount, required this.itemBuilder});
+
+  final int itemCount;
+  final Widget Function(BuildContext context, int index, double tileSize) itemBuilder;
+
+  @override
+  Widget build(BuildContext context) {
+    if (itemCount <= 0) return const SliverToBoxAdapter(child: SizedBox.shrink());
+    return SliverLayoutBuilder(
+      builder: (context, constraints) {
+        final columns = CesItemGrid.columnsFor(constraints.crossAxisExtent);
+        final tileSize = CesItemGrid.tileSizeFor(constraints.crossAxisExtent);
+        return SliverGrid.builder(
+          itemCount: itemCount,
+          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: columns,
+            mainAxisSpacing: CesItemGrid.gap,
+            crossAxisSpacing: CesItemGrid.gap,
+          ),
+          itemBuilder: (context, index) => itemBuilder(context, index, tileSize),
+        );
+      },
     );
   }
 }

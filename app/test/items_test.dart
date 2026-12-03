@@ -649,4 +649,50 @@ void main() {
     expect(find.text('Correspondências'), findsNothing);
     expect(h.matches(), isEmpty);
   });
+
+  for (final (label, screen, expectedColumns) in [
+    ('narrow phone', const Size(360, 800), 3),
+    ('wide phone', const Size(475, 1066), 3),
+    ('tablet', const Size(768, 1024), 4),
+    ('landscape', const Size(844, 390), 5),
+  ]) {
+    testWidgets('Item tiles adapt to fill the screen width on $label (${screen.width.toInt()} dp)', (tester) async {
+      final h = Harness(tester);
+      final ana = h.signedIn();
+      final list = h.api.addList(ana, name: 'Casa');
+      for (var i = 0; i < 6; i++) {
+        h.api.addItem(list, name: 'Carne hambúrguer $i', addedBy: ana, quantity: '2', unit: ItemUnit.kg);
+      }
+      h.api.addItem(list, name: 'Leite', addedBy: ana, checkedBy: ana);
+      h.api.addItem(list, name: 'Suco', addedBy: ana, checkedBy: ana);
+      h.api.addItem(list, name: 'Pão', addedBy: ana, checkedBy: ana);
+      h.api.clearCheckedNow(list, by: ana);
+
+      await h.pumpApp(screen: screen);
+      await h.openList('Casa');
+
+      expect(tester.takeException(), isNull);
+      final firstTile = tester.getRect(find.widgetWithText(CesItemTile, 'Carne hambúrguer 0'));
+      final rowEndTile = tester.getRect(find.widgetWithText(CesItemTile, 'Carne hambúrguer ${expectedColumns - 1}'));
+      final nextRowTile = tester.getRect(find.widgetWithText(CesItemTile, 'Carne hambúrguer $expectedColumns'));
+
+      expect(firstTile.width, closeTo(firstTile.height, 0.01));
+      expect(firstTile.left, closeTo(16, 0.01));
+      expect(rowEndTile.top, closeTo(firstTile.top, 0.01));
+      expect(rowEndTile.right, closeTo(screen.width - 16, 0.01));
+      expect(nextRowTile.top, greaterThan(firstTile.bottom));
+      expect(nextRowTile.left, closeTo(16, 0.01));
+
+      if (expectedColumns == 3) {
+        await h.tap(find.text('Add an item'));
+        expect(tester.takeException(), isNull);
+
+        final historyLeft = tester.getRect(find.widgetWithText(CesItemTile, 'Pão'));
+        final historyRight = tester.getRect(find.widgetWithText(CesItemTile, 'Leite'));
+        expect(historyLeft.left, closeTo(16, 0.01));
+        expect(historyRight.right, closeTo(screen.width - 16, 0.01));
+        expect(historyLeft.width, closeTo(firstTile.width, 0.01));
+      }
+    });
+  }
 }
