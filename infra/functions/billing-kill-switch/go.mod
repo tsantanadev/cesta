@@ -3,7 +3,7 @@ module github.com/tsantanadev/cesta/infra/functions/billing-kill-switch
 go 1.26.0
 
 require (
-	github.com/GoogleCloudPlatform/functions-framework-go v1.9.2
+	github.com/GoogleCloudPlatform/functions-framework-go v1.9.3
 	github.com/cloudevents/sdk-go/v2 v2.16.2
 	golang.org/x/oauth2 v0.38.0
 )
